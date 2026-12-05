@@ -18,7 +18,7 @@
           "version": "5.2.9",
           "buildVersion": "9",
           "date": "2026-12-05T17:56:05Z",
-          "localizedDescription": "Frosty 5.2.9: upstream 5.2.0 (v5.2.0) + fork (711a7a4).",
+          "localizedDescription": "Frosty 5.2.9 (upstream 5.2.0)\n\n• Quality switching is now instant: picking a quality loads it right away and keeps it locked; Auto still adapts to your connection.\n• New Low latency mode (Settings → Video): plays a few seconds closer to live, like Twitch's low latency mode. Toggling it reloads the playing stream.\n• New Diagnostics page (Settings → Diagnostics): logs ad proxy, quality switch, stall and latency events; copy it or grab frosty-diagnostics.log from Files or iTunes file sharing.\n• SideStore now offers updates: every build gets a higher version number.\n• Fixed the \"Unable to navigate to sidestore-…\" message after SideStore refreshes the app.",
           "downloadURL": "https://github.com/araise3/frosty/releases/download/sidestore-9/Frosty.ipa",
           "size": 15407707,
           "minOSVersion": "15.0"
