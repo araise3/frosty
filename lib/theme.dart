@@ -211,11 +211,16 @@ class FrostyThemes {
           fontWeight: FontWeight.w500,
           letterSpacing: -0.011,
           height: 1.5,
+          // Fork: split the extra line height evenly above and below the
+          // text; the default puts most of it on top, so leading icons
+          // looked higher than their labels.
+          leadingDistribution: TextLeadingDistribution.even,
         ),
         subtitleTextStyle: TextStyle(
           color: colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
           fontSize: 13,
           height: 1.4,
+          leadingDistribution: TextLeadingDistribution.even,
         ),
         leadingAndTrailingTextStyle: TextStyle(
           color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
