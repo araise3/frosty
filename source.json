@@ -15,6 +15,15 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "5.2.9",
+          "buildVersion": "9",
+          "date": "2026-12-05T17:56:05Z",
+          "localizedDescription": "Frosty 5.2.9: upstream 5.2.0 (v5.2.0) + fork (711a7a4).",
+          "downloadURL": "https://github.com/araise3/frosty/releases/download/sidestore-9/Frosty.ipa",
+          "size": 15407707,
+          "minOSVersion": "15.0"
+        },
+        {
           "version": "5.2.0",
           "buildVersion": "8",
           "date": "2026-12-05T17:39:13Z",
