@@ -38,6 +38,15 @@ class Diagnostics {
 
   final _entries = <String>[];
 
+  /// Lines logged since this app launch (for uploads, one file per launch).
+  final _launchEntries = <String>[];
+  final launchTime = DateTime.now();
+
+  /// Lines logged since launch, including ones trimmed from the buffers.
+  /// Increases monotonically, so uploaders can tell when there's news.
+  int get launchLineCount => _launchLineCount;
+  var _launchLineCount = 0;
+
   /// Bumped on every change, for UIs listening to the log.
   final changes = ValueNotifier<int>(0);
 
@@ -47,6 +56,9 @@ class Diagnostics {
   String _header = '';
 
   List<String> get entries => List.unmodifiable(_entries);
+
+  /// Build and device, e.g. `Frosty 5.2.9 (9) on iPhone15,2, iOS 18.1`.
+  String get header => _header;
 
   /// Loads the previous log and records an app-start line with the build
   /// and device. Never throws.
@@ -86,6 +98,8 @@ class Diagnostics {
     final text = redactDiagnostics(message).trim().replaceAll('\n', ' | ');
     final line = '${_timestamp(DateTime.now())} [$category] $text';
     _entries.add(line);
+    _launchEntries.add(line);
+    _launchLineCount++;
     _trim();
     changes.value++;
     _scheduleFlush();
@@ -133,6 +147,13 @@ class Diagnostics {
       .map((l) => l.trim())
       .join(' | ');
 
+  /// This launch's lines, newest last, with the build/device header.
+  String exportLaunch() => [
+    '# $_header',
+    '# launched ${_timestamp(launchTime)}',
+    ..._launchEntries,
+  ].join('\n');
+
   /// The whole log, newest last, with the build/device header.
   String export() => [
     '# $_header',
@@ -167,6 +188,9 @@ class Diagnostics {
   void _trim() {
     if (_entries.length > maxEntries) {
       _entries.removeRange(0, _entries.length - maxEntries);
+    }
+    if (_launchEntries.length > maxEntries) {
+      _launchEntries.removeRange(0, _launchEntries.length - maxEntries);
     }
   }
 

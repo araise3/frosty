@@ -350,4 +350,49 @@ https://cdn.example/seg2.ts
       PlaylistProxy.instance.unregister(session.id);
     });
   });
+
+  group('LowLatencyMonitor', () {
+    String playlist(int sequence, List<String> segments, {String? prefetch}) {
+      final b = StringBuffer()
+        ..writeln('#EXTM3U')
+        ..writeln('#EXT-X-MEDIA-SEQUENCE:$sequence');
+      for (final s in segments) {
+        b
+          ..writeln('#EXTINF:2.000,live')
+          ..writeln(s);
+      }
+      if (prefetch != null) b.writeln('#EXT-X-TWITCH-PREFETCH:$prefetch');
+      return b.toString();
+    }
+
+    test('steady stream has no anomalies', () {
+      final m = LowLatencyMonitor();
+      expect(m.check(playlist(10, ['a', 'b'], prefetch: 'c')), isEmpty);
+      // Same playlist again before a new segment exists.
+      expect(m.check(playlist(10, ['a', 'b'], prefetch: 'c')), isEmpty);
+      expect(m.check(playlist(11, ['b', 'c'], prefetch: 'd')), isEmpty);
+      expect(m.anomalies, 0);
+      expect(m.reloads, 3);
+    });
+
+    test('reports the media sequence going back', () {
+      final m = LowLatencyMonitor()..check(playlist(10, ['a'], prefetch: 'b'));
+      expect(m.check(playlist(8, ['x'])), [contains('went back from 10 to 8')]);
+      expect(m.withoutPrefetch, 1);
+    });
+
+    test('reports the promoted segment replaced or moved', () {
+      final m = LowLatencyMonitor()
+        ..check(playlist(10, ['a', 'b'], prefetch: 'c'));
+      expect(m.check(playlist(11, ['b', 'z'], prefetch: 'd')), [
+        contains('#12 was replaced'),
+      ]);
+
+      final moved = LowLatencyMonitor()
+        ..check(playlist(10, ['a', 'b'], prefetch: 'c'));
+      expect(moved.check(playlist(11, ['b', 'z', 'c'])), [
+        contains('arrived as #13, was played as #12'),
+      ]);
+    });
+  });
 }

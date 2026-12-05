@@ -349,6 +349,7 @@ class PlaylistProxy {
     final body = session.lowLatency
         ? promoteTwitchPrefetch(res.body)
         : res.body;
+    if (session.lowLatency) _checkLowLatency(session, key, res.body);
     if (session.lowLatency && !session.loggedLowLatency) {
       session.loggedLowLatency = true;
       final prefetch = '#EXT-X-TWITCH-PREFETCH:'.allMatches(res.body).length;
@@ -367,6 +368,36 @@ class PlaylistProxy {
       res.uri,
     );
   }
+
+  /// Logs playlist anomalies behind low-latency jumps (first
+  /// [_maxAnomalyLines] per session) plus a summary per quality every
+  /// minute.
+  void _checkLowLatency(_ProxySession session, String key, String raw) {
+    final monitor = session.lowLatencyMonitors.putIfAbsent(
+      key,
+      LowLatencyMonitor.new,
+    );
+    for (final issue in monitor.check(raw)) {
+      if (session.anomalyLines++ < _maxAnomalyLines) {
+        diag('lowlatency', 'session ${session.id} $key: $issue');
+      }
+    }
+    final now = DateTime.now();
+    final last = session.lowLatencySummaryAt[key];
+    if (last == null) {
+      session.lowLatencySummaryAt[key] = now;
+    } else if (now.difference(last) >= const Duration(minutes: 1)) {
+      session.lowLatencySummaryAt[key] = now;
+      diag(
+        'lowlatency',
+        'session ${session.id} $key: ${monitor.reloads} reloads, '
+            '${monitor.anomalies} anomalies, ${monitor.withoutPrefetch} '
+            'without prefetch',
+      );
+    }
+  }
+
+  static const _maxAnomalyLines = 50;
 
   Future<void> _replace(_ProxySession session, {required bool proxied}) {
     final completer = Completer<void>();
@@ -480,6 +511,9 @@ class _ProxySession {
   /// Diagnostics: qualities already logged, low-latency rewrite logged.
   final loggedKeys = <String>{};
   var loggedLowLatency = false;
+  final lowLatencyMonitors = <String, LowLatencyMonitor>{};
+  final lowLatencySummaryAt = <String, DateTime>{};
+  var anomalyLines = 0;
 
   /// Rewritten-master index → quality key.
   List<String> keys = [];
@@ -791,3 +825,87 @@ String _absolutizeUriAttributes(String line, Uri base) {
     (m) => 'URI="${base.resolve(m.group(1)!)}"',
   );
 }
+
+/// Fork diagnostics: checks consecutive raw (unrewritten) Twitch media
+/// playlists of one quality for things that make low-latency playback jump
+/// (a frame from ahead, then back): the media sequence going backwards,
+/// the segment we promoted from the prefetch line not showing up where it
+/// was promised, or a reload with no prefetch line at all.
+@visibleForTesting
+class LowLatencyMonitor {
+  int? _lastSequence;
+  String? _promisedUrl;
+  int? _promisedSequence;
+
+  var reloads = 0;
+  var anomalies = 0;
+  var withoutPrefetch = 0;
+
+  /// Returns a description of each anomaly in [playlist] (empty if none).
+  List<String> check(String playlist) {
+    reloads++;
+    final found = <String>[];
+    final lines = const LineSplitter().convert(playlist);
+    final sequence = int.tryParse(
+      lines
+              .firstWhere(
+                (l) => l.startsWith(_mediaSequenceTag),
+                orElse: () => '',
+              )
+              .split(':')
+              .skip(1)
+              .firstOrNull ??
+          '',
+    );
+    final segments = <String>[];
+    String? prefetch;
+    var afterExtinf = false;
+    for (final line in lines) {
+      if (line.startsWith(_extinfTag)) {
+        afterExtinf = true;
+      } else if (afterExtinf && line.isNotEmpty && !line.startsWith('#')) {
+        segments.add(line.trim());
+        afterExtinf = false;
+      } else if (prefetch == null && line.startsWith(_prefetchTag)) {
+        prefetch = line.substring(_prefetchTag.length).trim();
+      }
+    }
+
+    final last = _lastSequence;
+    if (sequence != null && last != null && sequence < last) {
+      found.add('media sequence went back from $last to $sequence');
+    }
+
+    final promisedUrl = _promisedUrl;
+    final promisedSequence = _promisedSequence;
+    if (promisedUrl != null && promisedSequence != null && sequence != null) {
+      final index = segments.indexOf(promisedUrl);
+      if (index != -1) {
+        final actual = sequence + index;
+        if (actual != promisedSequence) {
+          found.add(
+            'promoted segment arrived as #$actual, was played as '
+            '#$promisedSequence',
+          );
+        }
+      } else if (sequence <= promisedSequence &&
+          sequence + segments.length > promisedSequence) {
+        found.add(
+          'promoted segment #$promisedSequence was replaced by a '
+          'different segment',
+        );
+      }
+    }
+
+    if (prefetch == null) withoutPrefetch++;
+    _lastSequence = sequence;
+    _promisedUrl = prefetch;
+    _promisedSequence = sequence == null || prefetch == null
+        ? null
+        : sequence + segments.length;
+    anomalies += found.length;
+    return found;
+  }
+}
+
+const _mediaSequenceTag = '#EXT-X-MEDIA-SEQUENCE:';

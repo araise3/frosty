@@ -16,7 +16,7 @@ like upstream.
 | Ad blocking via proxies (TTV LOL PRO-style) | Settings → Ad blocking | `lib/screens/channel/video/playlist_proxy.dart`, `lib/screens/settings/ad_block_settings.dart` |
 | Instant, locked fixed-quality switches | Quality menu in the player | [araise3/flutter-native-video-player](https://github.com/araise3/flutter-native-video-player) (see its `FORK.md`) |
 | Low latency mode | Settings → Video → Low latency | `promoteTwitchPrefetch` in `playlist_proxy.dart` |
-| Playback diagnostics | Settings → Diagnostics | `lib/utils/diagnostics.dart`, `lib/screens/settings/diagnostics_settings.dart` |
+| Playback diagnostics, GitHub upload | Settings → Diagnostics | `lib/utils/diagnostics.dart`, `lib/utils/diagnostics_upload.dart`, `lib/screens/settings/diagnostics_settings.dart` |
 | Update notice for sideloaded builds | Snackbar on launch | `lib/utils/fork_update.dart` |
 | SideStore/AltStore relaunch links ignored | — | `isSideloadStoreCallback` in `fork_update.dart` |
 | Firebase analytics/crash reporting off | — | `lib/main.dart`, `ios/Runner/Info.plist` |
@@ -113,7 +113,10 @@ of:
 - ad proxy: configured proxies, Usher time and country, first fetch of each
   quality playlist (proxy or direct), slow/failed fetches, detected ads and
   replacements, proxy test results;
-- low latency: prefetch segments listed, new target duration;
+- low latency: prefetch segments listed, new target duration, and playlist
+  anomalies that cause jumps (media sequence going back, the promoted
+  prefetch segment replaced or arriving at another position), with a
+  per-quality summary every minute;
 - player: time to first playback, quality switch time, stalls and their
   length, errors, refreshes, latency to live every 30 s;
 - upstream's player/stream debug messages and uncaught app errors.
@@ -126,6 +129,36 @@ Getting the log off the phone:
 - **Copy log** on the Diagnostics page, then paste it anywhere, or
 - the file `frosty-diagnostics.log` in Files → On My iPhone → Frosty, or
 - iTunes (Windows) / Finder (Mac): the device → File Sharing → Frosty.
+- **Upload to GitHub** (below), so nothing has to be copied at all.
+
+### Upload to GitHub
+
+Each app launch's log can be uploaded to a private GitHub repository, one
+file per launch (`logs/<date>/<time>-<build>.log`), replaced as it grows:
+every 5 minutes while there are new lines and whenever the app goes to the
+background. Uploading itself logs nothing except failures.
+
+Setup, once:
+
+1. Create a private repository, e.g. `<you>/frosty-diagnostics` (the
+   default the app suggests, taken from the update feed's owner).
+2. Create a fine-grained token at
+   <https://github.com/settings/personal-access-tokens/new>: *Only select
+   repositories* → that repository; *Repository permissions* → *Contents:
+   Read and write*. Nothing else.
+3. Settings → Diagnostics → **Access token**: paste it (kept in the iOS
+   keychain, never in the build), check **Repository**, turn on **Upload
+   automatically**. **Upload now** tests it.
+
+Reading the logs on a computer:
+
+```sh
+gh api repos/<you>/frosty-diagnostics/contents/logs --jq '.[].name'
+gh api repos/<you>/frosty-diagnostics/contents/logs/<date> --jq '.[].name'
+gh api -H 'Accept: application/vnd.github.raw' repos/<you>/frosty-diagnostics/contents/logs/<date>/<file>
+```
+
+or `git clone` / `git pull` the repository.
 
 ## Keeping up with upstream
 
