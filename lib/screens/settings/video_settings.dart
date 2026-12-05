@@ -40,7 +40,7 @@ class VideoSettings extends StatelessWidget {
             SettingsListSwitch(
               title: 'Low latency',
               subtitle: const Text(
-                "Plays closer to live, like Twitch's low latency mode. May rebuffer more on weak connections. Applies to the next stream you open.",
+                "Plays closer to live, like Twitch's low latency mode. May rebuffer more on weak connections. A playing stream reloads to apply it.",
               ),
               value: settingsStore.lowLatency,
               onChanged: (newValue) => settingsStore.lowLatency = newValue,

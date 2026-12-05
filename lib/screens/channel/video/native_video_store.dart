@@ -101,6 +101,7 @@ abstract class NativeVideoStoreBase
   );
   ReactionDisposer? _disposeAndroidAutoPipReaction;
   ReactionDisposer? _disposeVideoModeReaction;
+  ReactionDisposer? _disposeLowLatencyReaction;
 
   /// Cached SimplePip.isAutoPipAvailable result. Populated by the Android
   /// auto-PiP reaction on first run; reused by dispose to avoid a redundant
@@ -201,6 +202,21 @@ abstract class NativeVideoStoreBase
         }
       },
     );
+
+    if (Platform.isIOS) {
+      // Low latency is applied when the loopback playlist session is
+      // registered, so reload the playing stream when it's toggled. A
+      // paused stream reloads when the user resumes.
+      _disposeLowLatencyReaction = reaction(
+        (_) => settingsStore.lowLatency,
+        (_) {
+          if (_disposed || _controller == null || !settingsStore.showVideo) {
+            return;
+          }
+          _handleRefresh(userInitiated: false);
+        },
+      );
+    }
 
     if (Platform.isAndroid) {
       // Explicit reaction on showVideo only (vs autorun, which re-runs on any
@@ -1325,6 +1341,7 @@ abstract class NativeVideoStoreBase
     _stopStreamInfoTimer();
     _disposeAndroidAutoPipReaction?.call();
     _disposeVideoModeReaction?.call();
+    _disposeLowLatencyReaction?.call();
     _disposeController();
     final proxySessionId = _proxySessionId;
     if (proxySessionId != null) {
