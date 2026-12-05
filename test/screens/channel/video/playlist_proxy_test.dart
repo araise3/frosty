@@ -395,4 +395,62 @@ https://cdn.example/seg2.ts
       ]);
     });
   });
+
+  group('PrefetchPinner', () {
+    String playlist(
+      int sequence,
+      List<String> segments,
+      List<String> prefetch,
+    ) {
+      final b = StringBuffer()
+        ..writeln('#EXTM3U')
+        ..writeln('#EXT-X-MEDIA-SEQUENCE:$sequence');
+      for (final s in segments) {
+        b
+          ..writeln('#EXTINF:2.000,live')
+          ..writeln(s);
+      }
+      for (final p in prefetch) {
+        b.writeln('#EXT-X-TWITCH-PREFETCH:$p');
+      }
+      return b.toString();
+    }
+
+    test('keeps the prefetch URL once the segment gets its final URL', () {
+      final pinner = PrefetchPinner();
+      pinner.apply(playlist(10, ['a', 'b'], ['pre-c', 'pre-d']));
+      // #12 is complete and listed as 'c'; the player already has 'pre-c'.
+      final next = pinner.apply(playlist(11, ['b', 'c'], ['pre-d', 'pre-e']));
+      expect(next, contains('\npre-c\n'));
+      expect(next, isNot(contains('\nc\n')));
+
+      final monitor = LowLatencyMonitor()
+        ..check(pinner.apply(playlist(11, ['b', 'c'], ['pre-d', 'pre-e'])));
+      expect(
+        monitor.check(pinner.apply(playlist(12, ['c', 'd'], ['pre-e']))),
+        isEmpty,
+      );
+    });
+
+    test('pins only the promoted prefetch line', () {
+      final pinner = PrefetchPinner();
+      pinner.apply(playlist(10, ['a'], ['pre-b', 'pre-c']));
+      final next = pinner.apply(playlist(10, ['a', 'b', 'c'], []));
+      expect(next, contains('\npre-b\n'));
+      expect(next, contains('\nc\n'));
+    });
+
+    test('drops pins when the sequence restarts', () {
+      final pinner = PrefetchPinner();
+      pinner.apply(playlist(10, ['a'], ['pre-b']));
+      final restarted = pinner.apply(playlist(0, ['x', 'y'], []));
+      expect(restarted, contains('\ny\n'));
+      expect(restarted, isNot(contains('pre-b')));
+    });
+
+    test('leaves playlists without a media sequence alone', () {
+      const plain = '#EXTM3U\n#EXTINF:2.000,\na\n';
+      expect(PrefetchPinner().apply(plain), plain);
+    });
+  });
 }

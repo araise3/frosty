@@ -101,6 +101,12 @@ latency on, the local playlist server turns the first prefetch line into a
 normal segment and sets the stated segment length to the real one, the same
 rewrite upstream's player plugin does on Android.
 
+Once a prefetch segment is complete, Twitch lists the same bytes under a new
+URL. AVPlayer, which already played the prefetch URL as that segment, then
+sees the segment's URL change and jumps (a frame from ahead, then back). The
+server therefore keeps listing the prefetch URL for that sequence number
+(`PrefetchPinner`).
+
 It works with or without ad blocking (whitelisted channels too). Toggling it
 reloads the playing stream. The trade-off is the same as Twitch's own low
 latency mode: a smaller buffer, so more rebuffering on weak connections.

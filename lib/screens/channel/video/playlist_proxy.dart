@@ -346,10 +346,14 @@ class PlaylistProxy {
       }
     }
 
-    final body = session.lowLatency
-        ? promoteTwitchPrefetch(res.body)
+    // Low latency: keep promoted segment URLs stable, then promote.
+    final pinned = session.lowLatency
+        ? session.prefetchPinners
+              .putIfAbsent(key, PrefetchPinner.new)
+              .apply(res.body)
         : res.body;
-    if (session.lowLatency) _checkLowLatency(session, key, res.body);
+    final body = session.lowLatency ? promoteTwitchPrefetch(pinned) : res.body;
+    if (session.lowLatency) _checkLowLatency(session, key, pinned);
     if (session.lowLatency && !session.loggedLowLatency) {
       session.loggedLowLatency = true;
       final prefetch = '#EXT-X-TWITCH-PREFETCH:'.allMatches(res.body).length;
@@ -511,6 +515,7 @@ class _ProxySession {
   /// Diagnostics: qualities already logged, low-latency rewrite logged.
   final loggedKeys = <String>{};
   var loggedLowLatency = false;
+  final prefetchPinners = <String, PrefetchPinner>{};
   final lowLatencyMonitors = <String, LowLatencyMonitor>{};
   final lowLatencySummaryAt = <String, DateTime>{};
   var anomalyLines = 0;
@@ -744,6 +749,75 @@ String absolutizeMediaPlaylist(String body, Uri base) {
     }
   }
   return out.toString();
+}
+
+/// Keeps the URL of a promoted prefetch segment for good.
+///
+/// Twitch serves a segment that is still being written under a prefetch
+/// URL; once it is complete, the playlist lists the same bytes under a new
+/// URL at the same media sequence number. After [promoteTwitchPrefetch] has
+/// handed the prefetch URL to AVPlayer as segment N, a later playlist
+/// naming a different URI for N makes the player jump (a frame from ahead,
+/// then back) and rebuffer. This rewrites every playlist so a sequence
+/// number keeps the first URL the player was given for it.
+///
+/// Run it on the raw playlist before [promoteTwitchPrefetch].
+@visibleForTesting
+class PrefetchPinner {
+  PrefetchPinner({this.maxPromoted = 1});
+
+  final int maxPromoted;
+  final _pinned = <int, String>{};
+  int? _lastSequence;
+
+  String apply(String playlist) {
+    final lines = const LineSplitter().convert(playlist);
+    final sequence = int.tryParse(
+      lines
+              .firstWhere(
+                (l) => l.startsWith(_mediaSequenceTag),
+                orElse: () => '',
+              )
+              .split(':')
+              .skip(1)
+              .firstOrNull ??
+          '',
+    );
+    if (sequence == null) return playlist;
+    final last = _lastSequence;
+    // A restarted sequence (new stream session) invalidates every pin.
+    if (last != null && sequence < last) _pinned.clear();
+    _lastSequence = sequence;
+    _pinned.removeWhere((seq, _) => seq < sequence);
+
+    final out = StringBuffer();
+    var index = 0;
+    var prefetched = 0;
+    var afterExtinf = false;
+    for (final line in lines) {
+      if (line.startsWith(_extinfTag)) {
+        afterExtinf = true;
+        out.writeln(line);
+      } else if (afterExtinf && line.isNotEmpty && !line.startsWith('#')) {
+        afterExtinf = false;
+        out.writeln(_pinned[sequence + index] ?? line);
+        index++;
+      } else if (line.startsWith(_prefetchTag) &&
+          prefetched < maxPromoted &&
+          line.length > _prefetchTag.length) {
+        final url = line.substring(_prefetchTag.length).trim();
+        final pinned = _pinned.putIfAbsent(
+          sequence + index + prefetched,
+          () => url,
+        );
+        prefetched++;
+        out.writeln('$_prefetchTag$pinned');
+      } else {
+        out.writeln(line);
+      }
+    }
+    return out.toString();
+  }
 }
 
 const _prefetchTag = '#EXT-X-TWITCH-PREFETCH:';
