@@ -15,6 +15,15 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "5.2.10",
+          "buildVersion": "10",
+          "date": "2026-12-05T18:38:55Z",
+          "localizedDescription": "Frosty 5.2.10 (upstream 5.2.0)\n\n• Diagnostics can upload the log to your private GitHub repository automatically (Settings → Diagnostics)\n• Low latency logs playlist problems that cause the picture to jump",
+          "downloadURL": "https://github.com/araise3/frosty/releases/download/sidestore-10/Frosty.ipa",
+          "size": 15418369,
+          "minOSVersion": "15.0"
+        },
+        {
           "version": "5.2.9",
           "buildVersion": "9",
           "date": "2026-12-05T17:56:05Z",
