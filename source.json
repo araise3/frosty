@@ -15,6 +15,15 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "5.2.12",
+          "buildVersion": "12",
+          "date": "2026-12-05T19:40:17Z",
+          "localizedDescription": "Frosty 5.2.12 (upstream 5.2.0)\n\n• Settings and list rows: icons now line up with their labels",
+          "downloadURL": "https://github.com/araise3/frosty/releases/download/sidestore-12/Frosty.ipa",
+          "size": 15416510,
+          "minOSVersion": "15.0"
+        },
+        {
           "version": "5.2.11",
           "buildVersion": "11",
           "date": "2026-12-05T19:00:33Z",
