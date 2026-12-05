@@ -55,6 +55,14 @@ Future<ForkUpdate?> checkForForkUpdate({
   }
 }
 
+/// SideStore/AltStore add a `sidestore-<bundle id>` / `altstore-<bundle id>`
+/// URL scheme to sideloaded apps and open it after installing or refreshing
+/// them. Those launches aren't Twitch links.
+bool isSideloadStoreCallback(Uri uri) {
+  final scheme = uri.scheme.toLowerCase();
+  return scheme.startsWith('sidestore-') || scheme.startsWith('altstore-');
+}
+
 /// Opens SideStore, falling back to AltStore, so the user can install the
 /// update. Returns false if neither app is installed.
 Future<bool> openSideloadStore() async {

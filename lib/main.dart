@@ -34,6 +34,7 @@ import 'package:frosty/screens/settings/stores/settings_store.dart';
 import 'package:frosty/stores/global_assets_store.dart';
 import 'package:frosty/theme.dart';
 import 'package:frosty/utils.dart';
+import 'package:frosty/utils/fork_update.dart';
 import 'package:frosty/widgets/alert_message.dart';
 import 'package:mobx/mobx.dart';
 import 'package:provider/provider.dart';
@@ -274,6 +275,9 @@ class _MyAppState extends State<MyApp> {
   }
 
   Future<void> handleDeepLink(Uri uri) async {
+    // Fork: SideStore/AltStore reopen the app after a refresh.
+    if (isSideloadStoreCallback(uri)) return;
+
     final failureSnackbar = SnackBar(
       content: AlertMessage(
         message: 'Unable to navigate to \'$uri\'',

@@ -51,6 +51,24 @@ void main() {
     });
   });
 
+  test('isSideloadStoreCallback matches SideStore/AltStore schemes only', () {
+    expect(
+      isSideloadStoreCallback(
+        Uri.parse('sidestore-com.frostyfork.frosty.c5jvyz33u2://'),
+      ),
+      isTrue,
+    );
+    expect(
+      isSideloadStoreCallback(Uri.parse('altstore-com.frostyfork.frosty://')),
+      isTrue,
+    );
+    expect(
+      isSideloadStoreCallback(Uri.parse('https://www.twitch.tv/caedrel')),
+      isFalse,
+    );
+    expect(isSideloadStoreCallback(Uri.parse('sidestore://')), isFalse);
+  });
+
   test('checkForForkUpdate is a no-op without a source URL', () async {
     // Tests don't pass UPDATE_SOURCE_URL, so no request is made.
     expect(forkUpdateSourceUrl, isEmpty);
