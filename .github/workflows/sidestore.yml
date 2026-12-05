@@ -177,13 +177,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="sidestore-$BUILD_NUMBER"
-          notes="Frosty $VERSION: upstream $UPSTREAM_VERSION (${{ needs.sync.outputs.upstream_tag }}) + fork ($(git rev-parse --short HEAD))."
+          # What's new since the previous build: Release-note trailers of the
+          # fork's commits, plus upstream's notes when a release was merged.
+          gh api "repos/$UPSTREAM/releases/tags/${{ needs.sync.outputs.upstream_tag }}" \
+            --jq .body > "$RUNNER_TEMP/upstream-notes.md" || : > "$RUNNER_TEMP/upstream-notes.md"
+          changes=$(python3 .github/scripts/release_notes.py \
+            --upstream-notes-file "$RUNNER_TEMP/upstream-notes.md")
+          notes="$(printf 'Frosty %s (upstream %s)\n\n%s' "$VERSION" "$UPSTREAM_VERSION" "$changes")"
           gh release create "$tag" dist/Frosty.ipa \
             --target "${{ needs.sync.outputs.sha }}" \
             --title "Frosty $VERSION ($BUILD_NUMBER)" \
             --notes "$notes"
           echo "DOWNLOAD_URL=https://github.com/${{ github.repository }}/releases/download/$tag/Frosty.ipa" >> "$GITHUB_ENV"
-          echo "NOTES=$notes" >> "$GITHUB_ENV"
+          {
+            echo 'NOTES<<RELEASE_NOTES_EOF'
+            echo "$notes"
+            echo 'RELEASE_NOTES_EOF'
+          } >> "$GITHUB_ENV"
 
       - name: Update AltStore/SideStore source
         run: |
