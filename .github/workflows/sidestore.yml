@@ -89,11 +89,16 @@ jobs:
 
       - name: Decide whether to build
         id: decide
+        env:
+          HAS_SECRETS: ${{ secrets.CLIENT_ID != '' && secrets.SECRET != '' }}
         run: |
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           # Manual runs always build; otherwise skip commits that already have
           # a build (e.g. the push event from this job's own merge).
-          if [ "${{ github.event_name }}" = workflow_dispatch ] || [ -z "$(git tag --points-at HEAD 'sidestore-*')" ]; then
+          if [ "$HAS_SECRETS" != true ]; then
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Add the CLIENT_ID and SECRET repository secrets to build the IPA."
+          elif [ "${{ github.event_name }}" = workflow_dispatch ] || [ -z "$(git tag --points-at HEAD 'sidestore-*')" ]; then
             echo "build=true" >> "$GITHUB_OUTPUT"
           else
             echo "build=false" >> "$GITHUB_OUTPUT"
