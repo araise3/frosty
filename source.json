@@ -15,6 +15,15 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "5.2.11",
+          "buildVersion": "11",
+          "date": "2026-12-05T19:00:33Z",
+          "localizedDescription": "Frosty 5.2.11 (upstream 5.2.0)\n\n• Low latency no longer jumps ahead and back while playing",
+          "downloadURL": "https://github.com/araise3/frosty/releases/download/sidestore-11/Frosty.ipa",
+          "size": 15416358,
+          "minOSVersion": "15.0"
+        },
+        {
           "version": "5.2.10",
           "buildVersion": "10",
           "date": "2026-12-05T18:38:55Z",
