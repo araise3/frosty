@@ -16,6 +16,15 @@
       "versions": [
         {
           "version": "5.2.0",
+          "buildVersion": "5",
+          "date": "2026-12-05T17:20:35Z",
+          "localizedDescription": "Frosty 5.2.0, upstream v5.2.0 + ad proxy fork (7914f7b).",
+          "downloadURL": "https://github.com/araise3/frosty/releases/download/sidestore-5/Frosty.ipa",
+          "size": 15384700,
+          "minOSVersion": "15.0"
+        },
+        {
+          "version": "5.2.0",
           "buildVersion": "3",
           "date": "2026-12-05T01:26:55Z",
           "localizedDescription": "Frosty 5.2.0, upstream v5.2.0 + ad proxy fork (91fbe3d).",
