@@ -14,6 +14,7 @@ import 'package:frosty/models/playback_access_token.dart';
 import 'package:frosty/models/stream.dart';
 import 'package:frosty/screens/channel/video/chat_latency_sync.dart';
 import 'package:frosty/screens/channel/video/native_video_player_interface.dart';
+import 'package:frosty/screens/channel/video/playlist_proxy.dart';
 import 'package:frosty/screens/channel/video/stream_info_poller.dart';
 import 'package:frosty/screens/channel/video/video_timing_constants.dart';
 import 'package:frosty/screens/settings/stores/auth_store.dart';
@@ -85,6 +86,9 @@ abstract class NativeVideoStoreBase
   /// [handlePausePlay] to refresh instead of playing a dead session.
   var _pendingRefreshOnResume = false;
   var _initGeneration = 0;
+
+  /// Active [PlaylistProxy] session, when ad blocking is on.
+  String? _proxySessionId;
   static final _bareResolutionRe = RegExp(r'^(\d+)p$');
 
   final _pip = SimplePip();
@@ -378,9 +382,10 @@ abstract class NativeVideoStoreBase
   Future<void> _loadStream(int generation) async {
     // Use web cookie token (works with web Client-ID) for ad-free playback.
     final authToken = authStore.gqlToken;
+    final tokenApi = _tokenApi;
     late final PlaybackAccessToken token;
     try {
-      token = await twitchGqlApi.getPlaybackAccessToken(
+      token = await tokenApi.getPlaybackAccessToken(
         login: userLogin,
         authToken: authToken,
       );
@@ -392,7 +397,7 @@ abstract class NativeVideoStoreBase
           // reflects the true state and future loads skip this request.
           authStore.invalidateGqlToken();
         }
-        token = await twitchGqlApi.getPlaybackAccessToken(login: userLogin);
+        token = await tokenApi.getPlaybackAccessToken(login: userLogin);
       } else {
         rethrow;
       }
@@ -404,7 +409,12 @@ abstract class NativeVideoStoreBase
     runInAction(
       () => _restrictedStreamQualities = token.restrictedQualities,
     );
-    final hlsUrl = twitchGqlApi.buildHlsUrl(login: userLogin, token: token);
+    final hlsUrl = await _playbackUrl(
+      twitchGqlApi.buildHlsUrl(login: userLogin, token: token),
+    );
+    if (_disposed || generation != _initGeneration || !settingsStore.showVideo) {
+      return;
+    }
 
     await _controller!.loadUrl(
       url: hlsUrl,
@@ -415,6 +425,74 @@ abstract class NativeVideoStoreBase
     }
     await _controller!.configureForLivePlayback();
     _startLatencyPolling();
+  }
+
+  /// Whether this channel should go through the ad proxy. iOS only; Android
+  /// loads the Usher URL directly.
+  bool get _adProxyActive =>
+      Platform.isIOS &&
+      settingsStore.adProxyEnabled &&
+      settingsStore.adProxyUrls.isNotEmpty &&
+      !settingsStore.adProxyWhitelistedChannels.any(
+        (channel) => channel.toLowerCase() == userLogin.toLowerCase(),
+      );
+
+  /// GQL client for the PlaybackAccessToken request: proxied when the ad
+  /// proxy is active and token proxying is on, like TTV LOL PRO's PAC files.
+  TwitchGqlApi get _tokenApi {
+    if (!_adProxyActive || !settingsStore.adProxyTokenRequests) {
+      return twitchGqlApi;
+    }
+    _configureAdProxy();
+    return PlaylistProxy.instance.proxiedGqlApi;
+  }
+
+  void _configureAdProxy() => PlaylistProxy.instance.configure(
+    proxies: settingsStore.adProxyUrls,
+    fullMode: settingsStore.adProxyFullMode,
+  );
+
+  /// Routes [usherUrl] through the loopback [PlaylistProxy] when the ad
+  /// proxy is active, so Usher/Weaver playlists go through the configured
+  /// proxy while segments stay direct. Falls back to [usherUrl] if the proxy
+  /// can't start.
+  Future<String> _playbackUrl(String usherUrl) async {
+    final proxy = PlaylistProxy.instance;
+    final previous = _proxySessionId;
+    _proxySessionId = null;
+    if (!_adProxyActive) {
+      if (previous != null) proxy.unregister(previous);
+      return usherUrl;
+    }
+    try {
+      _configureAdProxy();
+      final session = await proxy.register(
+        usherUrl: usherUrl,
+        previousSessionId: previous,
+        refreshUsherUrl: _freshUsherUrl,
+      );
+      _proxySessionId = session.id;
+      return session.url;
+    } catch (e) {
+      debugPrint('NativeVideoStore: playlist proxy unavailable: $e');
+      return usherUrl;
+    }
+  }
+
+  /// New token + Usher URL, used by [PlaylistProxy] to fetch replacement
+  /// Weaver playlists when an ad slips through.
+  Future<String> _freshUsherUrl() async {
+    final api = _tokenApi;
+    PlaybackAccessToken token;
+    try {
+      token = await api.getPlaybackAccessToken(
+        login: userLogin,
+        authToken: authStore.gqlToken,
+      );
+    } catch (_) {
+      token = await api.getPlaybackAccessToken(login: userLogin);
+    }
+    return twitchGqlApi.buildHlsUrl(login: userLogin, token: token);
   }
 
   /// Shared error handler for both `_initPlayer` and `_reloadCurrentController`.
@@ -1239,6 +1317,11 @@ abstract class NativeVideoStoreBase
     _disposeAndroidAutoPipReaction?.call();
     _disposeVideoModeReaction?.call();
     _disposeController();
+    final proxySessionId = _proxySessionId;
+    if (proxySessionId != null) {
+      PlaylistProxy.instance.unregister(proxySessionId);
+      _proxySessionId = null;
+    }
   }
 
   /// Tears down the native player and all of its observers. Releases the

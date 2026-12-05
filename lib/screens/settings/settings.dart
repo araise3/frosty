@@ -1,6 +1,9 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:frosty/screens/settings/account/widgets/profile_card.dart';
+import 'package:frosty/screens/settings/ad_block_settings.dart';
 import 'package:frosty/screens/settings/chat_settings.dart';
 import 'package:frosty/screens/settings/general_settings.dart';
 import 'package:frosty/screens/settings/other_settings.dart';
@@ -107,6 +110,12 @@ class Settings extends StatelessWidget {
                         title: 'Video',
                         child: VideoSettings(settingsStore: settingsStore),
                       ),
+                      if (Platform.isIOS)
+                        SettingsTileRoute(
+                          leading: const Icon(Icons.block_rounded),
+                          title: 'Ad blocking',
+                          child: AdBlockSettings(settingsStore: settingsStore),
+                        ),
                       SettingsTileRoute(
                         leading: const Icon(Icons.chat_outlined),
                         title: 'Chat',

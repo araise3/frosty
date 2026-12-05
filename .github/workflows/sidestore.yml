@@ -1,0 +1,176 @@
+# Keeps this fork on the latest upstream Frosty release and publishes an
+# unsigned IPA plus an AltStore/SideStore source feed, so the sideloaded app
+# gets update notifications without the App Store.
+#
+# Secrets: CLIENT_ID, SECRET (Twitch app). Optional: SYNC_TOKEN, a PAT with
+# `repo` + `workflow` scopes — only needed when an upstream release changes
+# files under .github/workflows (GITHUB_TOKEN may not push those).
+#
+# Feed URL to add in SideStore/AltStore:
+#   https://raw.githubusercontent.com/<owner>/<repo>/altstore/source.json
+name: SideStore build
+
+on:
+  schedule:
+    - cron: '0 6 * * *' # daily, 06:00 UTC
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['lib/**', 'ios/**', 'assets/**', 'pubspec.*']
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: sidestore
+  cancel-in-progress: false
+
+env:
+  UPSTREAM: tommyxchow/frosty
+
+jobs:
+  sync:
+    name: Merge latest upstream release
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.decide.outputs.build }}
+      sha: ${{ steps.decide.outputs.sha }}
+      upstream_tag: ${{ steps.merge.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.SYNC_TOKEN || github.token }}
+
+      - name: Merge upstream release
+        id: merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          tag=$(gh api "repos/$UPSTREAM/releases/latest" --jq .tag_name)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          git remote add upstream "https://github.com/$UPSTREAM.git"
+          git fetch --no-tags upstream "refs/tags/$tag:refs/upstream/$tag"
+          if git merge-base --is-ancestor "refs/upstream/$tag" HEAD; then
+            echo "Already contains upstream $tag"
+            echo "merged=false" >> "$GITHUB_OUTPUT"
+          elif git merge --no-edit -m "Merge upstream $tag" "refs/upstream/$tag"; then
+            echo "merged=true" >> "$GITHUB_OUTPUT"
+          else
+            conflicts=$(git diff --name-only --diff-filter=U)
+            git merge --abort
+            title="Upstream $tag conflicts with the fork"
+            if [ -z "$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[].number')" ]; then
+              gh issue create --title "$title" --body "$(printf 'Merging upstream %s into `main` conflicts in:\n\n```\n%s\n```\n\nResolve locally:\n\n```\ngit fetch https://github.com/%s.git tag %s\ngit merge %s\n```\n\nThen push; the next run builds it.' "$tag" "$conflicts" "$UPSTREAM" "$tag" "$tag")"
+            fi
+            echo "::error::Upstream $tag conflicts with the fork: $conflicts"
+            exit 1
+          fi
+
+      - uses: subosito/flutter-action@v2
+        if: steps.merge.outputs.merged == 'true'
+        with:
+          flutter-version-file: pubspec.yaml
+          cache: true
+
+      - name: Analyze and test the merge
+        if: steps.merge.outputs.merged == 'true'
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+
+      - name: Push merge
+        if: steps.merge.outputs.merged == 'true'
+        run: git push origin HEAD:main
+
+      - name: Decide whether to build
+        id: decide
+        run: |
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          # Manual runs always build; otherwise skip commits that already have
+          # a build (e.g. the push event from this job's own merge).
+          if [ "${{ github.event_name }}" = workflow_dispatch ] || [ -z "$(git tag --points-at HEAD 'sidestore-*')" ]; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            echo "HEAD already has a SideStore build"
+          fi
+
+  build:
+    name: Build IPA and update source
+    needs: sync
+    if: needs.sync.outputs.build == 'true'
+    runs-on: macos-latest
+    env:
+      SOURCE_URL: https://raw.githubusercontent.com/${{ github.repository }}/altstore/source.json
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.sync.outputs.sha }}
+          fetch-depth: 0
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: pubspec.yaml
+          cache: true
+
+      - name: Build unsigned IPA
+        env:
+          CLIENT_ID: ${{ secrets.CLIENT_ID }}
+          SECRET: ${{ secrets.SECRET }}
+        run: |
+          version=$(sed -n 's/^version: *\([^+]*\).*/\1/p' pubspec.yaml)
+          # Monotonic across this workflow, so SideStore sees every build as newer.
+          build_number=${{ github.run_number }}
+          flutter pub get
+          flutter build ios --release --no-codesign \
+            --build-name "$version" --build-number "$build_number" \
+            --dart-define CLIENT_ID="$CLIENT_ID" \
+            --dart-define SECRET="$SECRET" \
+            --dart-define UPDATE_SOURCE_URL="$SOURCE_URL"
+          mkdir -p dist/Payload
+          cp -R build/ios/iphoneos/Runner.app dist/Payload/
+          (cd dist && zip -qry Frosty.ipa Payload)
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "BUILD_NUMBER=$build_number" >> "$GITHUB_ENV"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="sidestore-$BUILD_NUMBER"
+          notes="Frosty $VERSION, upstream ${{ needs.sync.outputs.upstream_tag }} + ad proxy fork ($(git rev-parse --short HEAD))."
+          gh release create "$tag" dist/Frosty.ipa \
+            --target "${{ needs.sync.outputs.sha }}" \
+            --title "Frosty $VERSION ($BUILD_NUMBER)" \
+            --notes "$notes"
+          echo "DOWNLOAD_URL=https://github.com/${{ github.repository }}/releases/download/$tag/Frosty.ipa" >> "$GITHUB_ENV"
+          echo "NOTES=$notes" >> "$GITHUB_ENV"
+
+      - name: Update AltStore/SideStore source
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if git fetch origin altstore; then
+            git worktree add ../feed FETCH_HEAD
+            git -C ../feed switch -c altstore
+          else
+            git worktree add --detach ../feed
+            git -C ../feed switch --orphan altstore
+          fi
+          python3 .github/scripts/altstore_source.py \
+            --source ../feed/source.json \
+            --info-plist dist/Payload/Runner.app/Info.plist \
+            --ipa dist/Frosty.ipa \
+            --download-url "$DOWNLOAD_URL" \
+            --source-url "$SOURCE_URL" \
+            --icon-url "https://raw.githubusercontent.com/${{ github.repository }}/main/ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-1024x1024@1x.png" \
+            --repo-url "https://github.com/${{ github.repository }}" \
+            --notes "$NOTES"
+          git -C ../feed add source.json
+          git -C ../feed commit -m "Frosty $VERSION ($BUILD_NUMBER)"
+          git -C ../feed push origin altstore

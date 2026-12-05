@@ -28,6 +28,19 @@ SettingsStore _$SettingsStoreFromJson(
   ..showOverlay = json['showOverlay'] as bool? ?? true
   ..toggleableOverlay = json['toggleableOverlay'] as bool? ?? false
   ..showLatency = json['showLatency'] as bool? ?? false
+  ..adProxyEnabled = json['adProxyEnabled'] as bool? ?? true
+  ..adProxyUrls =
+      (json['adProxyUrls'] as List<dynamic>?)
+          ?.map((e) => e as String)
+          .toList() ??
+      ['chromium.api.cdn-perfprod.com:2023']
+  ..adProxyFullMode = json['adProxyFullMode'] as bool? ?? false
+  ..adProxyTokenRequests = json['adProxyTokenRequests'] as bool? ?? false
+  ..adProxyWhitelistedChannels =
+      (json['adProxyWhitelistedChannels'] as List<dynamic>?)
+          ?.map((e) => e as String)
+          .toList() ??
+      []
   ..badgeScale = (json['badgeScale'] as num?)?.toDouble() ?? 1.0
   ..emoteScale = (json['emoteScale'] as num?)?.toDouble() ?? 1.0
   ..messageScale = (json['messageScale'] as num?)?.toDouble() ?? 1.0
@@ -111,6 +124,11 @@ Map<String, dynamic> _$SettingsStoreToJson(
   'showOverlay': instance.showOverlay,
   'toggleableOverlay': instance.toggleableOverlay,
   'showLatency': instance.showLatency,
+  'adProxyEnabled': instance.adProxyEnabled,
+  'adProxyUrls': instance.adProxyUrls,
+  'adProxyFullMode': instance.adProxyFullMode,
+  'adProxyTokenRequests': instance.adProxyTokenRequests,
+  'adProxyWhitelistedChannels': instance.adProxyWhitelistedChannels,
   'badgeScale': instance.badgeScale,
   'emoteScale': instance.emoteScale,
   'messageScale': instance.messageScale,
@@ -404,6 +422,104 @@ mixin _$SettingsStore on _SettingsStoreBase, Store {
     _$showLatencyAtom.reportWrite(value, super.showLatency, () {
       super.showLatency = value;
     });
+  }
+
+  late final _$adProxyEnabledAtom = Atom(
+    name: '_SettingsStoreBase.adProxyEnabled',
+    context: context,
+  );
+
+  @override
+  bool get adProxyEnabled {
+    _$adProxyEnabledAtom.reportRead();
+    return super.adProxyEnabled;
+  }
+
+  @override
+  set adProxyEnabled(bool value) {
+    _$adProxyEnabledAtom.reportWrite(value, super.adProxyEnabled, () {
+      super.adProxyEnabled = value;
+    });
+  }
+
+  late final _$adProxyUrlsAtom = Atom(
+    name: '_SettingsStoreBase.adProxyUrls',
+    context: context,
+  );
+
+  @override
+  List<String> get adProxyUrls {
+    _$adProxyUrlsAtom.reportRead();
+    return super.adProxyUrls;
+  }
+
+  @override
+  set adProxyUrls(List<String> value) {
+    _$adProxyUrlsAtom.reportWrite(value, super.adProxyUrls, () {
+      super.adProxyUrls = value;
+    });
+  }
+
+  late final _$adProxyFullModeAtom = Atom(
+    name: '_SettingsStoreBase.adProxyFullMode',
+    context: context,
+  );
+
+  @override
+  bool get adProxyFullMode {
+    _$adProxyFullModeAtom.reportRead();
+    return super.adProxyFullMode;
+  }
+
+  @override
+  set adProxyFullMode(bool value) {
+    _$adProxyFullModeAtom.reportWrite(value, super.adProxyFullMode, () {
+      super.adProxyFullMode = value;
+    });
+  }
+
+  late final _$adProxyTokenRequestsAtom = Atom(
+    name: '_SettingsStoreBase.adProxyTokenRequests',
+    context: context,
+  );
+
+  @override
+  bool get adProxyTokenRequests {
+    _$adProxyTokenRequestsAtom.reportRead();
+    return super.adProxyTokenRequests;
+  }
+
+  @override
+  set adProxyTokenRequests(bool value) {
+    _$adProxyTokenRequestsAtom.reportWrite(
+      value,
+      super.adProxyTokenRequests,
+      () {
+        super.adProxyTokenRequests = value;
+      },
+    );
+  }
+
+  late final _$adProxyWhitelistedChannelsAtom = Atom(
+    name: '_SettingsStoreBase.adProxyWhitelistedChannels',
+    context: context,
+  );
+
+  @override
+  List<String> get adProxyWhitelistedChannels {
+    _$adProxyWhitelistedChannelsAtom.reportRead();
+    return super.adProxyWhitelistedChannels;
+  }
+
+  @override
+  set adProxyWhitelistedChannels(List<String> value) {
+    _$adProxyWhitelistedChannelsAtom.reportWrite(
+      value,
+      super.adProxyWhitelistedChannels,
+      () {
+        super.adProxyWhitelistedChannels = value;
+      },
+    );
   }
 
   late final _$badgeScaleAtom = Atom(
@@ -1248,6 +1364,11 @@ useNativePlayer: ${useNativePlayer},
 showOverlay: ${showOverlay},
 toggleableOverlay: ${toggleableOverlay},
 showLatency: ${showLatency},
+adProxyEnabled: ${adProxyEnabled},
+adProxyUrls: ${adProxyUrls},
+adProxyFullMode: ${adProxyFullMode},
+adProxyTokenRequests: ${adProxyTokenRequests},
+adProxyWhitelistedChannels: ${adProxyWhitelistedChannels},
 badgeScale: ${badgeScale},
 emoteScale: ${emoteScale},
 messageScale: ${messageScale},

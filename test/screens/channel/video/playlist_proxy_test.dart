@@ -1,0 +1,266 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:frosty/screens/channel/video/playlist_proxy.dart';
+
+const _master = '''
+#EXTM3U
+#EXT-X-SESSION-DATA:DATA-ID="NODE",VALUE="video-edge-1"
+#EXT-X-STREAM-INF:BANDWIDTH=8000000,RESOLUTION=1920x1080,CODECS="avc1.64002A,mp4a.40.2",FRAME-RATE=60.000,VIDEO="chunked"
+https://weaver.example/v1/playlist/source.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=3000000,RESOLUTION=1280x720,CODECS="avc1.4D401F,mp4a.40.2",FRAME-RATE=30.000,VIDEO="720p30"
+720p30.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=160000,CODECS="mp4a.40.2",VIDEO="audio_only"
+https://weaver.example/v1/playlist/audio.m3u8
+''';
+
+void main() {
+  group('buildFindProxyString', () {
+    test('formats entries and appends DIRECT', () {
+      expect(
+        buildFindProxyString([
+          'chromium.api.cdn-perfprod.com:2023',
+          'http://user:pass@1.2.3.4:8080/',
+          'example.org',
+          'socks://5.6.7.8:1080',
+          '  ',
+        ]),
+        'PROXY chromium.api.cdn-perfprod.com:2023; '
+        'PROXY user:pass@1.2.3.4:8080; '
+        'PROXY example.org:3128; '
+        'DIRECT',
+      );
+    });
+
+    test('empty list is DIRECT only', () {
+      expect(buildFindProxyString([]), 'DIRECT');
+    });
+  });
+
+  group('normalizeProxyEntry', () {
+    test('normalizes valid entries', () {
+      expect(normalizeProxyEntry(' example.org '), 'example.org:3128');
+      expect(normalizeProxyEntry('HTTP://a.b:80/'), 'a.b:80');
+      expect(normalizeProxyEntry('u:p@1.2.3.4:8080'), 'u:p@1.2.3.4:8080');
+      expect(normalizeProxyEntry('[::1]:9000'), '[::1]:9000');
+    });
+
+    test('rejects invalid entries with a message', () {
+      expect(proxyEntryError(''), 'Enter a proxy address');
+      expect(
+        proxyEntryError('socks5://a:1'),
+        'Only HTTP proxies are supported',
+      );
+      expect(proxyEntryError('user@a:1'), 'Credentials must be user:password');
+      expect(proxyEntryError('bad host:1'), 'Invalid host');
+      expect(proxyEntryError('a:70000'), 'Invalid port');
+      expect(proxyEntryError('a:2023'), isNull);
+    });
+  });
+
+  group('proxy credentials', () {
+    test('rejects spaces and semicolons in credentials', () {
+      expect(
+        proxyEntryError('u:p ss@a:1'),
+        'Credentials cannot contain spaces or semicolons',
+      );
+      expect(
+        proxyEntryError('u:p;ss@a:1'),
+        'Credentials cannot contain spaces or semicolons',
+      );
+      expect(proxyEntryError('u:p@ss:w@a:1'), isNull);
+    });
+
+    test('maskProxyEntry hides the password', () {
+      expect(
+        maskProxyEntry('user:secret@a.example:6691'),
+        'user:••••@a.example:6691',
+      );
+      expect(maskProxyEntry('a.example:6691'), 'a.example:6691');
+    });
+
+    test('withProxyCredentials adds credentials once', () {
+      expect(
+        withProxyCredentials('a.example:6691', 'user', 'secret'),
+        'user:secret@a.example:6691',
+      );
+      expect(
+        withProxyCredentials('x:y@a.example:6691', 'user', 'secret'),
+        'x:y@a.example:6691',
+      );
+      expect(withProxyCredentials('a.example:6691', '', ''), 'a.example:6691');
+    });
+  });
+
+  group('parsePacProxies', () {
+    test('extracts unique PROXY entries from a TTV LOL PRO PAC', () {
+      const pac = r'''
+function FindProxyForURL(url, host) {
+    // old video-weaver server
+    if (shExpMatch(host, "video-weaver\.*\.hls\.ttvnw\.net")) {
+      return "PROXY eu.example-proxy.com:6691";
+    }
+    // usher request proxying / twitch cdn assignment
+    if (shExpMatch(host, "usher.ttvnw.net")) {
+      return "PROXY eu.example-proxy.com:6691";
+    }
+    // proxy will return an error, so this will act as a "dns blackhole"
+    return "DIRECT";
+  }
+''';
+      final parsed = parsePacProxies(pac);
+      expect(parsed.proxies, ['eu.example-proxy.com:6691']);
+      expect(parsed.unsupported, 0);
+    });
+
+    test('keeps order and counts unsupported entries', () {
+      const pac = '''
+function FindProxyForURL(url, host) {
+  /* return "PROXY commented.out:1"; */
+  return "HTTPS secure.example:443; PROXY a.example:1; SOCKS5 s.example:1080; PROXY b.example:2; DIRECT";
+}
+''';
+      final parsed = parsePacProxies(pac);
+      expect(parsed.proxies, ['a.example:1', 'b.example:2']);
+      expect(parsed.unsupported, 2);
+    });
+  });
+
+  test('parseUserCountry reads v1 and v2 Usher formats', () {
+    expect(
+      parseUserCountry('#EXT-X-SESSION-DATA:DATA-ID="USER-COUNTRY",VALUE="RU"'),
+      'RU',
+    );
+    expect(parseUserCountry('#EXT-X-TWITCH-INFO:USER-COUNTRY="DE"'), 'DE');
+    expect(parseUserCountry('#EXTM3U'), isNull);
+  });
+
+  group('parseMultivariantPlaylist', () {
+    test('keys variants by quality and resolves URLs', () {
+      final parsed = parseMultivariantPlaylist(
+        _master,
+        Uri.parse('https://usher.ttvnw.net/api/v2/channel/hls/foo.m3u8'),
+      );
+      expect(parsed.keys, ['1080p60', '720p30', 'audio_only']);
+      expect(
+        parsed.urls['720p30'],
+        'https://usher.ttvnw.net/api/v2/channel/hls/720p30.m3u8',
+      );
+    });
+
+    test('dedupes identical quality keys', () {
+      const body = '''
+#EXTM3U
+#EXT-X-STREAM-INF:RESOLUTION=1280x720,FRAME-RATE=30
+https://a/1.m3u8
+#EXT-X-STREAM-INF:RESOLUTION=1280x720,FRAME-RATE=30
+https://a/2.m3u8
+''';
+      expect(parseMultivariantPlaylist(body, Uri.parse('https://a/')).keys, [
+        '720p30',
+        '720p30_1',
+      ]);
+    });
+  });
+
+  test('rewriteMultivariantPlaylist swaps only variant URIs', () {
+    var i = 0;
+    final out = rewriteMultivariantPlaylist(
+      _master,
+      Uri.parse('https://usher.ttvnw.net/x.m3u8'),
+      (_) => 'http://local/${i++}.m3u8',
+    );
+    expect(out, contains('http://local/0.m3u8'));
+    expect(out, contains('http://local/2.m3u8'));
+    expect(out, isNot(contains('weaver.example')));
+    expect(out, contains('#EXT-X-SESSION-DATA'));
+  });
+
+  test('absolutizeMediaPlaylist resolves segments and URI attributes', () {
+    const body = '''
+#EXTM3U
+#EXT-X-MAP:URI="init.mp4"
+#EXTINF:2.000,live
+seg1.ts
+https://cdn.example/seg2.ts
+''';
+    final out = absolutizeMediaPlaylist(
+      body,
+      Uri.parse('https://weaver.example/v1/playlist/a.m3u8'),
+    );
+    expect(out, contains('URI="https://weaver.example/v1/playlist/init.mp4"'));
+    expect(out, contains('https://weaver.example/v1/playlist/seg1.ts'));
+    expect(out, contains('https://cdn.example/seg2.ts'));
+  });
+
+  group('PlaylistProxy server', () {
+    late HttpServer upstream;
+    late String base;
+    final hits = <String>[];
+
+    setUp(() async {
+      hits.clear();
+      upstream = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      base = 'http://127.0.0.1:${upstream.port}';
+      upstream.listen((req) {
+        hits.add(req.uri.path);
+        final body = switch (req.uri.path) {
+          '/usher1.m3u8' =>
+            '#EXTM3U\n#EXT-X-STREAM-INF:RESOLUTION=1280x720,FRAME-RATE=30\n'
+                '$base/weaver1.m3u8\n',
+          '/usher2.m3u8' =>
+            '#EXTM3U\n#EXT-X-STREAM-INF:RESOLUTION=1280x720,FRAME-RATE=30\n'
+                '$base/weaver2.m3u8\n',
+          '/weaver1.m3u8' =>
+            '#EXTM3U\n#EXT-X-DATERANGE:ID="a",CLASS="twitch-stitched-ad"\n'
+                '#EXTINF:2.0,\nad.ts\n',
+          '/weaver2.m3u8' => '#EXTM3U\n#EXTINF:2.0,live\nlive.ts\n',
+          _ => null,
+        };
+        req.response.statusCode = body == null ? 404 : 200;
+        if (body != null) req.response.write(body);
+        req.response.close();
+      });
+      PlaylistProxy.instance.configure(proxies: [], fullMode: false);
+    });
+
+    tearDown(() => upstream.close(force: true));
+
+    Future<String> get(String url) async {
+      final client = HttpClient();
+      final res = await (await client.getUrl(Uri.parse(url))).close();
+      final body = await res.transform(utf8.decoder).join();
+      client.close();
+      return body;
+    }
+
+    test('rewrites master and replaces ad playlists', () async {
+      final session = await PlaylistProxy.instance.register(
+        usherUrl: '$base/usher1.m3u8',
+        refreshUsherUrl: () async => '$base/usher2.m3u8',
+      );
+      final master = await get(session.url);
+      final variantUrl = master
+          .split('\n')
+          .firstWhere((l) => l.startsWith('http://127.0.0.1'));
+      expect(variantUrl, endsWith('/v/0.m3u8'));
+
+      final media = await get(variantUrl);
+      expect(media, contains('$base/live.ts'));
+      expect(media, isNot(contains('stitched-ad')));
+      expect(hits, [
+        '/usher1.m3u8',
+        '/weaver1.m3u8',
+        '/usher2.m3u8',
+        '/weaver2.m3u8',
+      ]);
+
+      PlaylistProxy.instance.unregister(session.id);
+      final client = HttpClient();
+      final res = await (await client.getUrl(Uri.parse(session.url))).close();
+      expect(res.statusCode, 404);
+      client.close();
+    });
+  });
+}

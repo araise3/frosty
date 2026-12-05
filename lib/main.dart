@@ -131,18 +131,12 @@ void main() async {
   // Initialize a settings store from the settings JSON string.
   final settingsStore = SettingsStore.fromJson(jsonDecode(userSettings));
 
-  // Disable Firebase collection in debug builds to avoid polluting production data.
-  // In release builds, respect the user's preference.
-  if (kDebugMode) {
-    FirebaseCrashlytics.instance.setCrashlyticsCollectionEnabled(false);
-    FirebaseAnalytics.instance.setAnalyticsCollectionEnabled(false);
-    FirebasePerformance.instance.setPerformanceCollectionEnabled(false);
-  } else {
-    final shareEnabled = settingsStore.shareCrashLogsAndAnalytics;
-    FirebaseCrashlytics.instance.setCrashlyticsCollectionEnabled(shareEnabled);
-    FirebaseAnalytics.instance.setAnalyticsCollectionEnabled(shareEnabled);
-    FirebasePerformance.instance.setPerformanceCollectionEnabled(shareEnabled);
-  }
+  // This fork is sideloaded under its own bundle ID, and firebase_options.dart
+  // still points at upstream's Firebase project. Keep all collection off so
+  // nothing is reported into a project this build doesn't belong to.
+  FirebaseCrashlytics.instance.setCrashlyticsCollectionEnabled(false);
+  FirebaseAnalytics.instance.setAnalyticsCollectionEnabled(false);
+  FirebasePerformance.instance.setPerformanceCollectionEnabled(false);
 
   // Create a MobX reaction that will save the settings on disk every time they are changed.
   autorun((_) => prefs.setString('settings', jsonEncode(settingsStore)));

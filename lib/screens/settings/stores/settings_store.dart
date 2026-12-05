@@ -74,6 +74,14 @@ abstract class _SettingsStoreBase with Store {
   static const defaultToggleableOverlay = false;
   static const defaultShowLatency = false;
 
+  // Ad blocking (TTV LOL PRO-style playlist proxying) defaults
+  static const defaultAdProxyEnabled = true;
+  // Keep in sync with PlaylistProxy.defaultProxies.
+  static const defaultAdProxyUrls = ['chromium.api.cdn-perfprod.com:2023'];
+  static const defaultAdProxyFullMode = false;
+  static const defaultAdProxyTokenRequests = false;
+  static const defaultAdProxyWhitelistedChannels = <String>[];
+
   // Player options
   @JsonKey(defaultValue: defaultShowVideo)
   @observable
@@ -117,6 +125,34 @@ abstract class _SettingsStoreBase with Store {
   @observable
   var showLatency = defaultShowLatency;
 
+  // Ad blocking options
+  /// Routes Usher/Video Weaver playlist requests through [adProxyUrls] for
+  /// the native player, like the TTV LOL PRO extension.
+  @JsonKey(defaultValue: defaultAdProxyEnabled)
+  @observable
+  var adProxyEnabled = defaultAdProxyEnabled;
+
+  @JsonKey(defaultValue: defaultAdProxyUrls)
+  @observable
+  List<String> adProxyUrls = defaultAdProxyUrls;
+
+  /// Proxy every playlist request instead of only the first per Weaver URL
+  /// (TTV LOL PRO's non-optimized mode).
+  @JsonKey(defaultValue: defaultAdProxyFullMode)
+  @observable
+  var adProxyFullMode = defaultAdProxyFullMode;
+
+  /// Also send the GQL PlaybackAccessToken request through the proxy, as
+  /// TTV LOL PRO's PAC files do for `gql.twitch.tv`.
+  @JsonKey(defaultValue: defaultAdProxyTokenRequests)
+  @observable
+  var adProxyTokenRequests = defaultAdProxyTokenRequests;
+
+  /// Channel logins that load directly, bypassing the ad proxy.
+  @JsonKey(defaultValue: defaultAdProxyWhitelistedChannels)
+  @observable
+  List<String> adProxyWhitelistedChannels = defaultAdProxyWhitelistedChannels;
+
   @action
   void resetVideoSettings() {
     showVideo = defaultShowVideo;
@@ -127,6 +163,12 @@ abstract class _SettingsStoreBase with Store {
     showOverlay = defaultShowOverlay;
     toggleableOverlay = defaultToggleableOverlay;
     showLatency = defaultShowLatency;
+
+    adProxyEnabled = defaultAdProxyEnabled;
+    adProxyUrls = defaultAdProxyUrls;
+    adProxyFullMode = defaultAdProxyFullMode;
+    adProxyTokenRequests = defaultAdProxyTokenRequests;
+    adProxyWhitelistedChannels = defaultAdProxyWhitelistedChannels;
   }
 
   // * Chat Settings

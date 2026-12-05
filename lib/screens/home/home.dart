@@ -10,6 +10,7 @@ import 'package:frosty/screens/settings/settings.dart';
 import 'package:frosty/screens/settings/stores/auth_store.dart';
 import 'package:frosty/screens/settings/stores/settings_store.dart';
 import 'package:frosty/screens/settings/widgets/release_notes.dart';
+import 'package:frosty/utils/fork_update.dart';
 import 'package:frosty/widgets/blurred_container.dart';
 import 'package:frosty/widgets/profile_picture.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -52,11 +53,44 @@ class _HomeState extends State<Home> {
     }
   }
 
+  /// Sideloaded fork builds: tell the user when SideStore/AltStore has a
+  /// newer build, since there's no App Store to do it.
+  Future<void> checkForForkUpdateAndNotify() async {
+    final packageInfo = await PackageInfo.fromPlatform();
+    final update = await checkForForkUpdate(
+      currentBuild: packageInfo.buildNumber,
+    );
+    if (update == null || !mounted) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          'Frosty ${update.version} (${update.build}) is available',
+        ),
+        duration: const Duration(seconds: 10),
+        action: SnackBarAction(
+          label: 'Update',
+          onPressed: () async {
+            if (!await openSideloadStore()) {
+              messenger.showSnackBar(
+                const SnackBar(
+                  content: Text('Open SideStore or AltStore to update'),
+                ),
+              );
+            }
+          },
+        ),
+      ),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
     SystemChrome.setPreferredOrientations([]);
     checkAndShowReleaseNotes();
+    checkForForkUpdateAndNotify();
   }
 
   @override
