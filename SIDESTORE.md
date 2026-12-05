@@ -1,9 +1,10 @@
 # Sideloading this fork with SideStore / AltStore
 
-This fork adds a TTV LOL PRO-style ad proxy (iOS native player) to
-[Frosty](https://github.com/tommyxchow/frosty). It isn't on the App Store;
-GitHub Actions builds it and publishes an AltStore/SideStore source, so the
-app still gets updates.
+This fork adds proxy-based ad blocking, instant quality switches, a low
+latency mode and diagnostics (iOS native player) to
+[Frosty](https://github.com/tommyxchow/frosty); see [FORK.md](FORK.md). It
+isn't on the App Store; GitHub Actions builds it and publishes an
+AltStore/SideStore source, so the app still gets updates.
 
 ## How updates work
 
@@ -51,8 +52,8 @@ app still gets updates.
   workflow merges upstream's `frosty-patches` daily (05:00 UTC; a conflict
   fails the run), and the SideStore workflow bumps `pubspec.lock` to its
   newest commit.
-- Settings → Video → Low latency (iOS) serves media playlists through the
-  local playlist server with Twitch's prefetch segments promoted, which
-  AVPlayer otherwise ignores.
+- SideStore/AltStore open the app through a `sidestore-<bundle id>://` link
+  after a refresh; the app ignores those links instead of treating them as
+  channel links.
 - Firebase collection is off: `firebase_options.dart` still points at
   upstream's Firebase project, and this build must not report into it.
