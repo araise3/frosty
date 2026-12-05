@@ -19,6 +19,7 @@ import 'package:frosty/screens/channel/video/stream_info_poller.dart';
 import 'package:frosty/screens/channel/video/video_timing_constants.dart';
 import 'package:frosty/screens/settings/stores/auth_store.dart';
 import 'package:frosty/screens/settings/stores/settings_store.dart';
+import 'package:frosty/utils/diagnostics.dart';
 import 'package:mobx/mobx.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:simple_pip_mode/simple_pip.dart';
@@ -102,6 +103,14 @@ abstract class NativeVideoStoreBase
   ReactionDisposer? _disposeAndroidAutoPipReaction;
   ReactionDisposer? _disposeVideoModeReaction;
   ReactionDisposer? _disposeLowLatencyReaction;
+
+  // Fork diagnostics (Settings → Diagnostics): how long loads, quality
+  // switches and stalls take, and periodic latency samples.
+  final _loadWatch = Stopwatch();
+  Stopwatch? _qualitySwitchWatch;
+  String? _qualitySwitchLabel;
+  Stopwatch? _stallWatch;
+  DateTime? _lastLatencyLog;
 
   /// Cached SimplePip.isAutoPipAvailable result. Populated by the Android
   /// auto-PiP reaction on first run; reused by dispose to avoid a redundant
@@ -209,10 +218,14 @@ abstract class NativeVideoStoreBase
       // paused stream reloads when the user resumes.
       _disposeLowLatencyReaction = reaction(
         (_) => settingsStore.lowLatency,
-        (_) {
+        (lowLatency) {
           if (_disposed || _controller == null || !settingsStore.showVideo) {
             return;
           }
+          diag(
+            'player',
+            'low latency ${lowLatency ? 'on' : 'off'}, reloading $userLogin',
+          );
           _handleRefresh(userInitiated: false);
         },
       );
@@ -399,6 +412,14 @@ abstract class NativeVideoStoreBase
     // Use web cookie token (works with web Client-ID) for ad-free playback.
     final authToken = authStore.gqlToken;
     final tokenApi = _tokenApi;
+    _loadWatch
+      ..reset()
+      ..start();
+    diag(
+      'player',
+      'loading $userLogin (token '
+          '${identical(tokenApi, twitchGqlApi) ? 'direct' : 'via proxy'})',
+    );
     late final PlaybackAccessToken token;
     try {
       token = await tokenApi.getPlaybackAccessToken(
@@ -425,6 +446,7 @@ abstract class NativeVideoStoreBase
     runInAction(
       () => _restrictedStreamQualities = token.restrictedQualities,
     );
+    diag('player', 'token received in ${_loadWatch.elapsedMilliseconds} ms');
     final hlsUrl = await _playbackUrl(
       twitchGqlApi.buildHlsUrl(login: userLogin, token: token),
     );
@@ -614,6 +636,7 @@ abstract class NativeVideoStoreBase
   }
 
   void _onPlaying() {
+    _logPlayingDiagnostics();
     _loading = false;
     _paused = false;
     _syncPipPlaybackState(isPlaying: true);
@@ -633,7 +656,38 @@ abstract class NativeVideoStoreBase
     _updateLatency();
   }
 
+  void _logPlayingDiagnostics() {
+    if (!_hasPlayedOnce && _loadWatch.isRunning) {
+      diag(
+        'player',
+        'playing $userLogin ${_loadWatch.elapsedMilliseconds} ms after load',
+      );
+      _loadWatch.stop();
+    }
+    final switchWatch = _qualitySwitchWatch;
+    if (switchWatch != null) {
+      diag(
+        'player',
+        'quality $_qualitySwitchLabel playing after '
+            '${switchWatch.elapsedMilliseconds} ms',
+      );
+      _qualitySwitchWatch = null;
+    }
+    final stallWatch = _stallWatch;
+    if (stallWatch != null) {
+      diag('player', 'stall ended after ${stallWatch.elapsedMilliseconds} ms');
+      _stallWatch = null;
+    }
+  }
+
   void _onBufferingOrLoading(PlayerActivityState state) {
+    if (_hasPlayedOnce &&
+        !_isQualitySwitching &&
+        _stallWatch == null &&
+        !_userPaused) {
+      _stallWatch = Stopwatch()..start();
+      diag('player', 'stall started (${state.name})');
+    }
     if (!_isQualitySwitching && !_hasPlayedOnce) {
       _loading = true;
     }
@@ -668,6 +722,11 @@ abstract class NativeVideoStoreBase
         'Playback error. Try refreshing or switch to $_legacyWebViewInSettings.';
     final errorCode = eventData?['code'] as String?;
     final statusCode = eventData?['statusCode'] as int?;
+    diag(
+      'player',
+      'error code=${errorCode ?? '-'} status=${statusCode ?? '-'}: '
+          '$errorMessage',
+    );
 
     if (errorCode == 'mediaServicesWereReset') {
       _handleMediaServicesReset(errorMessage);
@@ -961,6 +1020,16 @@ abstract class NativeVideoStoreBase
     final seconds = await _controller?.getLatencyToLive();
     if (_disposed || seconds == null) return;
     final rounded = seconds.round();
+    final now = DateTime.now();
+    if (_lastLatencyLog == null ||
+        now.difference(_lastLatencyLog!) >= const Duration(seconds: 30)) {
+      _lastLatencyLog = now;
+      diag(
+        'player',
+        'latency to live ${seconds.toStringAsFixed(1)} s '
+            '(quality $streamQuality)',
+      );
+    }
 
     // Auto-recover when latency climbs too high (e.g. stream glitch,
     // temporary network issue). Normal live latency is under ~15s;
@@ -1102,6 +1171,7 @@ abstract class NativeVideoStoreBase
     }
 
     if (userInitiated) HapticFeedback.lightImpact();
+    diag('player', 'refresh (${userInitiated ? 'user' : 'automatic'})');
 
     final wasControllerInitialized = _controllerInitialized;
     runInAction(() {
@@ -1205,6 +1275,10 @@ abstract class NativeVideoStoreBase
     _streamQualityIndex = index;
     final controller = _controller;
     if (controller == null) return;
+
+    _qualitySwitchLabel = _availableStreamQualities.elementAtOrNull(index);
+    _qualitySwitchWatch = Stopwatch()..start();
+    diag('player', 'quality → $_qualitySwitchLabel');
 
     _isQualitySwitching = true;
     // A resolution-only switch never interrupts playback, so no play/pause

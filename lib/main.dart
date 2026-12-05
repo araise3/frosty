@@ -34,6 +34,7 @@ import 'package:frosty/screens/settings/stores/settings_store.dart';
 import 'package:frosty/stores/global_assets_store.dart';
 import 'package:frosty/theme.dart';
 import 'package:frosty/utils.dart';
+import 'package:frosty/utils/diagnostics.dart';
 import 'package:frosty/utils/fork_update.dart';
 import 'package:frosty/widgets/alert_message.dart';
 import 'package:mobx/mobx.dart';
@@ -96,6 +97,12 @@ void main() async {
     );
     return true;
   };
+
+  // Fork: on-device diagnostics (Settings → Diagnostics).
+  Diagnostics.instance
+    ..captureDebugPrint()
+    ..captureErrors();
+  unawaited(Diagnostics.instance.init());
 
   final prefs = await SharedPreferences.getInstance();
 

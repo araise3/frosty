@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:frosty/screens/settings/account/widgets/profile_card.dart';
 import 'package:frosty/screens/settings/ad_block_settings.dart';
 import 'package:frosty/screens/settings/chat_settings.dart';
+import 'package:frosty/screens/settings/diagnostics_settings.dart';
 import 'package:frosty/screens/settings/general_settings.dart';
 import 'package:frosty/screens/settings/other_settings.dart';
 import 'package:frosty/screens/settings/stores/auth_store.dart';
@@ -115,6 +116,12 @@ class Settings extends StatelessWidget {
                           leading: const Icon(Icons.block_rounded),
                           title: 'Ad blocking',
                           child: AdBlockSettings(settingsStore: settingsStore),
+                        ),
+                      if (Platform.isIOS)
+                        const SettingsTileRoute(
+                          leading: Icon(Icons.bug_report_outlined),
+                          title: 'Diagnostics',
+                          child: DiagnosticsSettings(),
                         ),
                       SettingsTileRoute(
                         leading: const Icon(Icons.chat_outlined),

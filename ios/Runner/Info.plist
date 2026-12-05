@@ -10,6 +10,11 @@
 		<false/>
 		<key>firebase_performance_collection_enabled</key>
 		<false/>
+		<!-- Fork: expose Documents (frosty-diagnostics.log) in Files and iTunes file sharing -->
+		<key>UIFileSharingEnabled</key>
+		<true/>
+		<key>LSSupportsOpeningDocumentsInPlace</key>
+		<true/>
 		<key>NSAppTransportSecurity</key>
 		<dict>
 			<key>NSAllowsLocalNetworking</key>

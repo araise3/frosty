@@ -8,6 +8,7 @@ import 'package:dio/io.dart';
 import 'package:flutter/foundation.dart';
 import 'package:frosty/apis/dio_client.dart';
 import 'package:frosty/apis/twitch_gql_api.dart';
+import 'package:frosty/utils/diagnostics.dart';
 
 /// Returns a fresh Usher URL (new playback access token) for the channel.
 typedef UsherUrlProvider = Future<String> Function();
@@ -120,6 +121,11 @@ class PlaylistProxy {
     final config = buildFindProxyString(proxies);
     if (config == _proxyConfig) return;
     _proxyConfig = config;
+    diag(
+      'proxy',
+      'configured ${proxies.map(maskProxyEntry).join(', ')} '
+          '(${fullMode ? 'full' : 'optimized'} mode)',
+    );
     _proxied?.close();
     _proxied = HttpClient()
       ..connectionTimeout = const Duration(seconds: 10)
@@ -150,6 +156,11 @@ class PlaylistProxy {
       refreshUsherUrl,
       proxied: proxied,
       lowLatency: lowLatency,
+    );
+    diag(
+      'proxy',
+      'session $id: ad proxy ${proxied ? 'on' : 'off'}, '
+          'low latency ${lowLatency ? 'on' : 'off'}',
     );
     return (
       id: id,
@@ -215,13 +226,29 @@ class PlaylistProxy {
   }
 
   Future<_Upstream> _handleMaster(_ProxySession session) async {
+    final stopwatch = Stopwatch()..start();
     final res = await _fetch(
       Uri.parse(session.usherUrl),
       proxied: session.proxied,
     );
-    if (!res.ok) return res;
-    if (session.proxied) lastUserCountry.value = parseUserCountry(res.body);
+    final via = session.proxied ? 'proxy' : 'direct';
+    if (!res.ok) {
+      diag(
+        'proxy',
+        'session ${session.id}: Usher HTTP ${res.status} via $via '
+            '(${stopwatch.elapsedMilliseconds} ms)',
+      );
+      return res;
+    }
+    final country = parseUserCountry(res.body);
+    if (session.proxied) lastUserCountry.value = country;
     final parsed = parseMultivariantPlaylist(res.body, res.uri);
+    diag(
+      'proxy',
+      'session ${session.id}: Usher via $via in '
+          '${stopwatch.elapsedMilliseconds} ms, country ${country ?? '?'}, '
+          'qualities ${parsed.keys.join(' ')}',
+    );
     session
       ..keys = parsed.keys
       ..assigned = parsed.urls
@@ -261,8 +288,29 @@ class PlaylistProxy {
         (_fullMode || proxiedCount < 1);
     if (shouldProxy) session.proxiedCount[url] = proxiedCount + 1;
 
+    final stopwatch = Stopwatch()..start();
     final res = await _fetch(Uri.parse(url), proxied: shouldProxy);
-    if (!res.ok) return res;
+    final elapsed = stopwatch.elapsedMilliseconds;
+    final via = shouldProxy ? 'proxy' : 'direct';
+    if (!res.ok) {
+      diag(
+        'proxy',
+        'session ${session.id}: $key playlist HTTP ${res.status} via $via '
+            '($elapsed ms)',
+      );
+      return res;
+    }
+    if (session.loggedKeys.add(key)) {
+      diag(
+        'proxy',
+        'session ${session.id}: first $key playlist via $via in $elapsed ms',
+      );
+    } else if (elapsed > 1500) {
+      diag(
+        'proxy',
+        'session ${session.id}: slow $key playlist via $via ($elapsed ms)',
+      );
+    }
 
     // Ad replacement — optimized mode only, as in TTV LOL PRO.
     if (session.proxied && !_fullMode) {
@@ -301,6 +349,18 @@ class PlaylistProxy {
     final body = session.lowLatency
         ? promoteTwitchPrefetch(res.body)
         : res.body;
+    if (session.lowLatency && !session.loggedLowLatency) {
+      session.loggedLowLatency = true;
+      final prefetch = '#EXT-X-TWITCH-PREFETCH:'.allMatches(res.body).length;
+      final target = RegExp(
+        r'#EXT-X-TARGETDURATION:(\d+)',
+      ).firstMatch(body)?.group(1);
+      diag(
+        'proxy',
+        'session ${session.id}: low latency on $key: $prefetch prefetch '
+            'segment(s) listed, target duration now ${target ?? '?'} s',
+      );
+    }
     return _Upstream(
       res.status,
       absolutizeMediaPlaylist(body, res.uri),
@@ -320,6 +380,11 @@ class PlaylistProxy {
         if (parsed.urls.isEmpty) throw const FormatException('Empty Usher');
         session.replacement = parsed.urls;
         if (!proxied) session.notProxied.addAll(parsed.urls.values);
+        diag(
+          'proxy',
+          'session ${session.id}: replacement playlists fetched '
+              '${proxied ? 'via proxy' : 'directly'}',
+        );
         completer.complete();
       } catch (e, st) {
         completer.completeError(e, st);
@@ -369,11 +434,18 @@ class PlaylistProxy {
       final response = await request.close().timeout(_timeout);
       await response.drain<void>().timeout(_timeout);
       // Any HTTP response from Usher means the tunnel works.
+      diag(
+        'proxy',
+        'test ${maskProxyEntry(normalized)}: OK in '
+            '${stopwatch.elapsedMilliseconds} ms',
+      );
       return ProxyTestResult.reachable(stopwatch.elapsed);
     } on TimeoutException {
+      diag('proxy', 'test ${maskProxyEntry(normalized)}: timed out');
       return const ProxyTestResult.failed('Timed out');
     } catch (e) {
       final message = e is SocketException ? e.message : e.toString();
+      diag('proxy', 'test ${maskProxyEntry(normalized)}: $message');
       return ProxyTestResult.failed(
         message.contains('407')
             ? 'Proxy needs credentials (user:pass@host:port)'
@@ -404,6 +476,10 @@ class _ProxySession {
   final UsherUrlProvider? refreshUsherUrl;
   final bool proxied;
   final bool lowLatency;
+
+  /// Diagnostics: qualities already logged, low-latency rewrite logged.
+  final loggedKeys = <String>{};
+  var loggedLowLatency = false;
 
   /// Rewritten-master index → quality key.
   List<String> keys = [];
