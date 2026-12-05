@@ -43,6 +43,11 @@ AltStore/SideStore source, so the app still gets updates.
 - With a free Apple ID, apps must be re-signed every 7 days. SideStore does
   this on the device; AltStore needs AltServer on a computer on the same Wi-Fi.
   Free accounts can have at most 3 sideloaded apps.
+- Version numbers: SideStore only offers an update when the version string
+  increases (it ignores the build number), so builds are numbered
+  `<upstream major>.<minor>.<upstream patch × 1000 + build>`, e.g. upstream
+  5.2.0 build 9 → 5.2.9, upstream 5.2.1 build 12 → 5.2.1012. The release
+  notes name the upstream version.
 - The bundle ID is `com.frostyfork.frosty` (SideStore/AltStore may append your
   team ID when signing).
 - The video player is git-pinned to

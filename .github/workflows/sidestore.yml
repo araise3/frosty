@@ -150,9 +150,15 @@ jobs:
           CLIENT_ID: ${{ secrets.CLIENT_ID }}
           SECRET: ${{ secrets.SECRET }}
         run: |
-          version=$(sed -n 's/^version: *\([^+]*\).*/\1/p' pubspec.yaml)
-          # Monotonic across this workflow, so SideStore sees every build as newer.
+          upstream_version=$(sed -n 's/^version: *\([^+]*\).*/\1/p' pubspec.yaml)
+          # Monotonic across this workflow.
           build_number=${{ github.run_number }}
+          # SideStore only offers an update when the version string goes up
+          # (it ignores the build number), so fold the build number into the
+          # patch: upstream 5.2.0, build 9 -> 5.2.9; upstream 5.2.1, build 12
+          # -> 5.2.1012. Always increases and keeps upstream's major.minor.
+          IFS=. read -r major minor patch <<< "$upstream_version"
+          version="$major.$minor.$((patch * 1000 + build_number))"
           flutter pub get
           flutter build ios --release --no-codesign \
             --build-name "$version" --build-number "$build_number" \
@@ -163,6 +169,7 @@ jobs:
           cp -R build/ios/iphoneos/Runner.app dist/Payload/
           (cd dist && zip -qry Frosty.ipa Payload)
           echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "UPSTREAM_VERSION=$upstream_version" >> "$GITHUB_ENV"
           echo "BUILD_NUMBER=$build_number" >> "$GITHUB_ENV"
 
       - name: Publish release
@@ -170,7 +177,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="sidestore-$BUILD_NUMBER"
-          notes="Frosty $VERSION, upstream ${{ needs.sync.outputs.upstream_tag }} + ad proxy fork ($(git rev-parse --short HEAD))."
+          notes="Frosty $VERSION: upstream $UPSTREAM_VERSION (${{ needs.sync.outputs.upstream_tag }}) + fork ($(git rev-parse --short HEAD))."
           gh release create "$tag" dist/Frosty.ipa \
             --target "${{ needs.sync.outputs.sha }}" \
             --title "Frosty $VERSION ($BUILD_NUMBER)" \
