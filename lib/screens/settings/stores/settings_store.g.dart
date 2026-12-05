@@ -28,6 +28,7 @@ SettingsStore _$SettingsStoreFromJson(
   ..showOverlay = json['showOverlay'] as bool? ?? true
   ..toggleableOverlay = json['toggleableOverlay'] as bool? ?? false
   ..showLatency = json['showLatency'] as bool? ?? false
+  ..lowLatency = json['lowLatency'] as bool? ?? false
   ..adProxyEnabled = json['adProxyEnabled'] as bool? ?? true
   ..adProxyUrls =
       (json['adProxyUrls'] as List<dynamic>?)
@@ -124,6 +125,7 @@ Map<String, dynamic> _$SettingsStoreToJson(
   'showOverlay': instance.showOverlay,
   'toggleableOverlay': instance.toggleableOverlay,
   'showLatency': instance.showLatency,
+  'lowLatency': instance.lowLatency,
   'adProxyEnabled': instance.adProxyEnabled,
   'adProxyUrls': instance.adProxyUrls,
   'adProxyFullMode': instance.adProxyFullMode,
@@ -421,6 +423,24 @@ mixin _$SettingsStore on _SettingsStoreBase, Store {
   set showLatency(bool value) {
     _$showLatencyAtom.reportWrite(value, super.showLatency, () {
       super.showLatency = value;
+    });
+  }
+
+  late final _$lowLatencyAtom = Atom(
+    name: '_SettingsStoreBase.lowLatency',
+    context: context,
+  );
+
+  @override
+  bool get lowLatency {
+    _$lowLatencyAtom.reportRead();
+    return super.lowLatency;
+  }
+
+  @override
+  set lowLatency(bool value) {
+    _$lowLatencyAtom.reportWrite(value, super.lowLatency, () {
+      super.lowLatency = value;
     });
   }
 
@@ -1364,6 +1384,7 @@ useNativePlayer: ${useNativePlayer},
 showOverlay: ${showOverlay},
 toggleableOverlay: ${toggleableOverlay},
 showLatency: ${showLatency},
+lowLatency: ${lowLatency},
 adProxyEnabled: ${adProxyEnabled},
 adProxyUrls: ${adProxyUrls},
 adProxyFullMode: ${adProxyFullMode},

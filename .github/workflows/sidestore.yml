@@ -1,6 +1,7 @@
-# Keeps this fork on the latest upstream Frosty release and publishes an
-# unsigned IPA plus an AltStore/SideStore source feed, so the sideloaded app
-# gets update notifications without the App Store.
+# Keeps this fork on the latest upstream Frosty release (and the video
+# player fork on its newest commit) and publishes an unsigned IPA plus an
+# AltStore/SideStore source feed, so the sideloaded app gets update
+# notifications without the App Store.
 #
 # Secrets: CLIENT_ID, SECRET (Twitch app). Optional: SYNC_TOKEN, a PAT with
 # `repo` + `workflow` scopes — only needed when an upstream release changes
@@ -59,6 +60,14 @@ jobs:
             echo "merged=false" >> "$GITHUB_OUTPUT"
           elif git merge --no-edit -m "Merge upstream $tag" "refs/upstream/$tag"; then
             echo "merged=true" >> "$GITHUB_OUTPUT"
+          elif [ "$(git diff --name-only --diff-filter=U)" = pubspec.lock ]; then
+            # Only the lockfile conflicts (upstream bumped a dependency, we
+            # point the video player at our fork): take upstream's lock; the
+            # next step re-resolves the player against the fork.
+            git checkout --theirs pubspec.lock
+            git add pubspec.lock
+            git commit --no-edit
+            echo "merged=true" >> "$GITHUB_OUTPUT"
           else
             conflicts=$(git diff --name-only --diff-filter=U)
             git merge --abort
@@ -71,20 +80,33 @@ jobs:
           fi
 
       - uses: subosito/flutter-action@v2
-        if: steps.merge.outputs.merged == 'true'
         with:
           flutter-version-file: pubspec.yaml
           cache: true
 
-      - name: Analyze and test the merge
-        if: steps.merge.outputs.merged == 'true'
+      # The video player is git-pinned to araise3/flutter-native-video-player
+      # (instant fixed-quality switches on iOS). Its own workflow merges
+      # upstream's frosty-patches daily; pick up the newest commit here.
+      - name: Update native video player fork
+        id: player
+        run: |
+          flutter pub upgrade better_native_video_player
+          if git diff --quiet pubspec.lock; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            git commit -q -m "Update native video player fork" pubspec.lock
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Analyze and test
+        if: steps.merge.outputs.merged == 'true' || steps.player.outputs.changed == 'true'
         run: |
           flutter pub get
           flutter analyze
           flutter test
 
-      - name: Push merge
-        if: steps.merge.outputs.merged == 'true'
+      - name: Push
+        if: steps.merge.outputs.merged == 'true' || steps.player.outputs.changed == 'true'
         run: git push origin HEAD:main
 
       - name: Decide whether to build

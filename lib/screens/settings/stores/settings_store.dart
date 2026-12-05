@@ -69,6 +69,7 @@ abstract class _SettingsStoreBase with Store {
   static const defaultDefaultToHighestQuality = false;
   static const defaultUseTextureRendering = true;
   static const defaultUseNativePlayer = true;
+  static const defaultLowLatency = false;
 
   static const defaultShowOverlay = true;
   static const defaultToggleableOverlay = false;
@@ -125,6 +126,12 @@ abstract class _SettingsStoreBase with Store {
   @observable
   var showLatency = defaultShowLatency;
 
+  /// iOS native player: promote Twitch's prefetch segments so AVPlayer plays
+  /// closer to the live edge (Android's player plugin always does this).
+  @JsonKey(defaultValue: defaultLowLatency)
+  @observable
+  var lowLatency = defaultLowLatency;
+
   // Ad blocking options
   /// Routes Usher/Video Weaver playlist requests through [adProxyUrls] for
   /// the native player, like the TTV LOL PRO extension.
@@ -163,6 +170,7 @@ abstract class _SettingsStoreBase with Store {
     showOverlay = defaultShowOverlay;
     toggleableOverlay = defaultToggleableOverlay;
     showLatency = defaultShowLatency;
+    lowLatency = defaultLowLatency;
 
     adProxyEnabled = defaultAdProxyEnabled;
     adProxyUrls = defaultAdProxyUrls;

@@ -452,24 +452,33 @@ abstract class NativeVideoStoreBase
     fullMode: settingsStore.adProxyFullMode,
   );
 
+  /// Low-latency playlists for AVPlayer, which ignores Twitch's prefetch
+  /// segments. Android's player plugin rewrites them natively.
+  bool get _lowLatencyActive => Platform.isIOS && settingsStore.lowLatency;
+
   /// Routes [usherUrl] through the loopback [PlaylistProxy] when the ad
-  /// proxy is active, so Usher/Weaver playlists go through the configured
-  /// proxy while segments stay direct. Falls back to [usherUrl] if the proxy
-  /// can't start.
+  /// proxy or low latency is active. With the ad proxy, Usher/Weaver
+  /// playlists go through the configured proxy while segments stay direct;
+  /// with low latency, media playlists get Twitch's prefetch segments
+  /// promoted. Falls back to [usherUrl] if the loopback server can't start.
   Future<String> _playbackUrl(String usherUrl) async {
     final proxy = PlaylistProxy.instance;
     final previous = _proxySessionId;
     _proxySessionId = null;
-    if (!_adProxyActive) {
+    final adProxy = _adProxyActive;
+    final lowLatency = _lowLatencyActive;
+    if (!adProxy && !lowLatency) {
       if (previous != null) proxy.unregister(previous);
       return usherUrl;
     }
     try {
-      _configureAdProxy();
+      if (adProxy) _configureAdProxy();
       final session = await proxy.register(
         usherUrl: usherUrl,
         previousSessionId: previous,
-        refreshUsherUrl: _freshUsherUrl,
+        refreshUsherUrl: adProxy ? _freshUsherUrl : null,
+        proxied: adProxy,
+        lowLatency: lowLatency,
       );
       _proxySessionId = session.id;
       return session.url;

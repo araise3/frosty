@@ -31,6 +31,11 @@ typedef UsherUrlProvider = Future<String> Function();
 /// * Optimized mode mirrors TTV LOL PRO's ad replacement: if a Weaver
 ///   playlist still contains `stitched-ad`, a new token + Usher playlist is
 ///   fetched once and the replacement Weaver URLs are served instead.
+///
+/// Sessions can also skip the proxy entirely and only use the loopback
+/// server for low latency: AVPlayer ignores Twitch's
+/// `#EXT-X-TWITCH-PREFETCH` segments, so [promoteTwitchPrefetch] rewrites
+/// them into normal segments (as the player plugin does on Android).
 class PlaylistProxy {
   PlaylistProxy._();
 
@@ -126,15 +131,26 @@ class PlaylistProxy {
   /// Registers a playback session for [usherUrl] and returns the loopback
   /// URL the player should load. [previousSessionId] is dropped, so callers
   /// can re-register on every (re)load without leaking sessions.
+  ///
+  /// [proxied] routes playlists through the configured proxies (ad
+  /// blocking); [lowLatency] promotes Twitch's prefetch segments.
   Future<({String id, String url})> register({
     required String usherUrl,
     UsherUrlProvider? refreshUsherUrl,
     String? previousSessionId,
+    bool proxied = true,
+    bool lowLatency = false,
   }) async {
     if (previousSessionId != null) unregister(previousSessionId);
     final server = await _ensureStarted();
     final id = _randomId();
-    _sessions[id] = _ProxySession(id, usherUrl, refreshUsherUrl);
+    _sessions[id] = _ProxySession(
+      id,
+      usherUrl,
+      refreshUsherUrl,
+      proxied: proxied,
+      lowLatency: lowLatency,
+    );
     return (
       id: id,
       url: 'http://${server.address.address}:${server.port}/$id/master.m3u8',
@@ -199,9 +215,12 @@ class PlaylistProxy {
   }
 
   Future<_Upstream> _handleMaster(_ProxySession session) async {
-    final res = await _fetch(Uri.parse(session.usherUrl), proxied: true);
+    final res = await _fetch(
+      Uri.parse(session.usherUrl),
+      proxied: session.proxied,
+    );
     if (!res.ok) return res;
-    lastUserCountry.value = parseUserCountry(res.body);
+    if (session.proxied) lastUserCountry.value = parseUserCountry(res.body);
     final parsed = parseMultivariantPlaylist(res.body, res.uri);
     session
       ..keys = parsed.keys
@@ -237,14 +256,16 @@ class PlaylistProxy {
 
     final proxiedCount = session.proxiedCount[url] ?? 0;
     final shouldProxy =
-        !session.notProxied.contains(url) && (_fullMode || proxiedCount < 1);
+        session.proxied &&
+        !session.notProxied.contains(url) &&
+        (_fullMode || proxiedCount < 1);
     if (shouldProxy) session.proxiedCount[url] = proxiedCount + 1;
 
     final res = await _fetch(Uri.parse(url), proxied: shouldProxy);
     if (!res.ok) return res;
 
     // Ad replacement — optimized mode only, as in TTV LOL PRO.
-    if (!_fullMode) {
+    if (session.proxied && !_fullMode) {
       final hasAd = res.body.toLowerCase().contains('stitched-ad');
       if (hasAd) {
         debugPrint('PlaylistProxy: ad detected in $key');
@@ -277,9 +298,12 @@ class PlaylistProxy {
       }
     }
 
+    final body = session.lowLatency
+        ? promoteTwitchPrefetch(res.body)
+        : res.body;
     return _Upstream(
       res.status,
-      absolutizeMediaPlaylist(res.body, res.uri),
+      absolutizeMediaPlaylist(body, res.uri),
       res.uri,
     );
   }
@@ -367,11 +391,19 @@ class PlaylistProxy {
 }
 
 class _ProxySession {
-  _ProxySession(this.id, this.usherUrl, this.refreshUsherUrl);
+  _ProxySession(
+    this.id,
+    this.usherUrl,
+    this.refreshUsherUrl, {
+    required this.proxied,
+    required this.lowLatency,
+  });
 
   final String id;
   final String usherUrl;
   final UsherUrlProvider? refreshUsherUrl;
+  final bool proxied;
+  final bool lowLatency;
 
   /// Rewritten-master index → quality key.
   List<String> keys = [];
@@ -599,6 +631,60 @@ String absolutizeMediaPlaylist(String body, Uri base) {
       out.writeln(_absolutizeUriAttributes(line, base));
     } else {
       out.writeln(base.resolve(line).toString());
+    }
+  }
+  return out.toString();
+}
+
+const _prefetchTag = '#EXT-X-TWITCH-PREFETCH:';
+const _extinfTag = '#EXTINF:';
+const _targetDurationTag = '#EXT-X-TARGETDURATION:';
+
+/// Twitch low-latency for AVPlayer, ported from the player plugin's Android
+/// `TwitchLowLatencyHlsPlaylistParserFactory`.
+///
+/// Twitch lists the segments the encoder is still writing as
+/// `#EXT-X-TWITCH-PREFETCH:<url>` at the end of each media playlist. The web
+/// player plays them to stay near the live edge; AVPlayer drops the unknown
+/// tag and stays ~2 segments further back. This rewrites the first
+/// [maxPromoted] prefetch lines into normal `#EXTINF` segments (the newer one
+/// is still being written, and playing it tends to stall) and drops the rest.
+///
+/// Twitch also advertises `#EXT-X-TARGETDURATION:5` while emitting ~2 s
+/// segments. Players pace playlist reloads and their live-edge offset off
+/// the target duration, so it is lowered to the real segment duration
+/// (rounded up, which keeps the playlist spec-valid).
+@visibleForTesting
+String promoteTwitchPrefetch(String playlist, {int maxPromoted = 1}) {
+  if (!playlist.contains(_prefetchTag)) return playlist;
+  final lines = const LineSplitter().convert(playlist);
+
+  // Reuse the stream's own segment duration.
+  var duration = '2.000';
+  for (final line in lines.reversed) {
+    if (line.startsWith(_extinfTag)) {
+      final value = line.substring(_extinfTag.length).split(',').first.trim();
+      if (double.tryParse(value) != null) duration = value;
+      break;
+    }
+  }
+  final target = max(1, double.parse(duration).ceil());
+
+  final out = StringBuffer();
+  var promoted = 0;
+  for (final line in lines) {
+    if (line.startsWith(_prefetchTag)) {
+      final url = line.substring(_prefetchTag.length).trim();
+      if (url.isNotEmpty && promoted < maxPromoted) {
+        out
+          ..writeln('$_extinfTag$duration,')
+          ..writeln(url);
+        promoted++;
+      }
+    } else if (line.startsWith(_targetDurationTag)) {
+      out.writeln('$_targetDurationTag$target');
+    } else {
+      out.writeln(line);
     }
   }
   return out.toString();

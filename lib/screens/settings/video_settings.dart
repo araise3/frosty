@@ -34,6 +34,17 @@ class VideoSettings extends StatelessWidget {
               onChanged: (newValue) =>
                   settingsStore.useNativePlayer = newValue,
             ),
+          if (Platform.isIOS &&
+              settingsStore.showVideo &&
+              settingsStore.useNativePlayer)
+            SettingsListSwitch(
+              title: 'Low latency',
+              subtitle: const Text(
+                "Plays closer to live, like Twitch's low latency mode. May rebuffer more on weak connections. Applies to the next stream you open.",
+              ),
+              value: settingsStore.lowLatency,
+              onChanged: (newValue) => settingsStore.lowLatency = newValue,
+            ),
           if (!Platform.isIOS || isIPad())
             SettingsListSwitch(
               title: 'Default to highest quality',

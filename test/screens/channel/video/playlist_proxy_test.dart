@@ -194,6 +194,54 @@ https://cdn.example/seg2.ts
     expect(out, contains('https://cdn.example/seg2.ts'));
   });
 
+  group('promoteTwitchPrefetch', () {
+    const playlist =
+        '#EXTM3U\n'
+        '#EXT-X-VERSION:3\n'
+        '#EXT-X-TARGETDURATION:5\n'
+        '#EXT-X-MEDIA-SEQUENCE:100\n'
+        '#EXTINF:2.002,live\n'
+        'https://cdn/100.ts\n'
+        '#EXTINF:2.002,live\n'
+        'https://cdn/101.ts\n'
+        '#EXT-X-TWITCH-PREFETCH:https://cdn/102.ts\n'
+        '#EXT-X-TWITCH-PREFETCH:https://cdn/103.ts\n';
+
+    test('promotes the first prefetch segment and drops the rest', () {
+      final out = promoteTwitchPrefetch(playlist);
+      expect(out, contains('#EXTINF:2.002,\nhttps://cdn/102.ts\n'));
+      expect(out, isNot(contains('103.ts')));
+      expect(out, isNot(contains('#EXT-X-TWITCH-PREFETCH')));
+      expect(out.indexOf('101.ts'), lessThan(out.indexOf('102.ts')));
+    });
+
+    test('lowers the target duration to the real segment length', () {
+      final out = promoteTwitchPrefetch(playlist);
+      expect(out, contains('#EXT-X-TARGETDURATION:3\n'));
+      expect(out, isNot(contains('#EXT-X-TARGETDURATION:5')));
+    });
+
+    test('can promote more than one segment', () {
+      final out = promoteTwitchPrefetch(playlist, maxPromoted: 2);
+      expect(out, contains('102.ts'));
+      expect(out, contains('103.ts'));
+    });
+
+    test('falls back to 2 s when no segment has a duration', () {
+      final out = promoteTwitchPrefetch(
+        '#EXTM3U\n#EXT-X-TARGETDURATION:5\n'
+        '#EXT-X-TWITCH-PREFETCH:https://cdn/1.ts\n',
+      );
+      expect(out, contains('#EXTINF:2.000,\nhttps://cdn/1.ts'));
+      expect(out, contains('#EXT-X-TARGETDURATION:2\n'));
+    });
+
+    test('leaves playlists without prefetch segments unchanged', () {
+      const plain = '#EXTM3U\n#EXT-X-TARGETDURATION:5\n#EXTINF:2.0,\na.ts\n';
+      expect(promoteTwitchPrefetch(plain), plain);
+    });
+  });
+
   group('PlaylistProxy server', () {
     late HttpServer upstream;
     late String base;
@@ -216,6 +264,12 @@ https://cdn.example/seg2.ts
             '#EXTM3U\n#EXT-X-DATERANGE:ID="a",CLASS="twitch-stitched-ad"\n'
                 '#EXTINF:2.0,\nad.ts\n',
           '/weaver2.m3u8' => '#EXTM3U\n#EXTINF:2.0,live\nlive.ts\n',
+          '/usher3.m3u8' =>
+            '#EXTM3U\n#EXT-X-STREAM-INF:RESOLUTION=1280x720,FRAME-RATE=30\n'
+                '$base/weaver3.m3u8\n',
+          '/weaver3.m3u8' =>
+            '#EXTM3U\n#EXT-X-TARGETDURATION:5\n#EXTINF:2.000,live\n'
+                'live.ts\n#EXT-X-TWITCH-PREFETCH:next.ts\n',
           _ => null,
         };
         req.response.statusCode = body == null ? 404 : 200;
@@ -261,6 +315,39 @@ https://cdn.example/seg2.ts
       final res = await (await client.getUrl(Uri.parse(session.url))).close();
       expect(res.statusCode, 404);
       client.close();
+    });
+
+    test('low-latency sessions promote prefetch segments', () async {
+      final session = await PlaylistProxy.instance.register(
+        usherUrl: '$base/usher3.m3u8',
+        proxied: false,
+        lowLatency: true,
+      );
+      final master = await get(session.url);
+      final variantUrl = master
+          .split('\n')
+          .firstWhere((l) => l.startsWith('http://127.0.0.1'));
+      final media = await get(variantUrl);
+      expect(media, contains('#EXTINF:2.000,\n$base/next.ts'));
+      expect(media, contains('#EXT-X-TARGETDURATION:2'));
+      expect(hits, ['/usher3.m3u8', '/weaver3.m3u8']);
+      PlaylistProxy.instance.unregister(session.id);
+    });
+
+    test('unproxied sessions leave ad playlists alone', () async {
+      final session = await PlaylistProxy.instance.register(
+        usherUrl: '$base/usher1.m3u8',
+        refreshUsherUrl: () async => '$base/usher2.m3u8',
+        proxied: false,
+      );
+      final master = await get(session.url);
+      final variantUrl = master
+          .split('\n')
+          .firstWhere((l) => l.startsWith('http://127.0.0.1'));
+      final media = await get(variantUrl);
+      expect(media, contains('stitched-ad'));
+      expect(hits, ['/usher1.m3u8', '/weaver1.m3u8']);
+      PlaylistProxy.instance.unregister(session.id);
     });
   });
 }

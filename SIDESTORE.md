@@ -44,5 +44,15 @@ app still gets updates.
   Free accounts can have at most 3 sideloaded apps.
 - The bundle ID is `com.frostyfork.frosty` (SideStore/AltStore may append your
   team ID when signing).
+- The video player is git-pinned to
+  [araise3/flutter-native-video-player](https://github.com/araise3/flutter-native-video-player)
+  (`frosty-patches`), which loads fixed qualities directly on iOS so
+  switching is instant and the quality stays locked. That fork's own
+  workflow merges upstream's `frosty-patches` daily (05:00 UTC; a conflict
+  fails the run), and the SideStore workflow bumps `pubspec.lock` to its
+  newest commit.
+- Settings → Video → Low latency (iOS) serves media playlists through the
+  local playlist server with Twitch's prefetch segments promoted, which
+  AVPlayer otherwise ignores.
 - Firebase collection is off: `firebase_options.dart` still points at
   upstream's Firebase project, and this build must not report into it.
