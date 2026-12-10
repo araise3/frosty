@@ -5,9 +5,9 @@ It isn't on the App Store; it's sideloaded with SideStore/AltStore and kept
 up to date by GitHub Actions. [SIDESTORE.md](SIDESTORE.md) covers the build
 and update pipeline; this page covers what the fork changes and how to use it.
 
-All features below are **iOS only** and apply to the **native player**
-(Settings → Video → Native player). Android and the WebView player behave
-like upstream.
+All features below except [Videos](#videos-vods) are **iOS only** and apply
+to the **native player** (Settings → Video → Native player). Otherwise,
+Android and the WebView player behave like upstream.
 
 ## What's different from upstream
 
@@ -21,6 +21,7 @@ like upstream.
 | SideStore/AltStore relaunch links ignored | — | `isSideloadStoreCallback` in `fork_update.dart` |
 | Firebase analytics/crash reporting off | — | `lib/main.dart`, `ios/Runner/Info.plist` |
 | Own bundle ID `com.frostyfork.frosty` | — | `ios/Runner.xcodeproj/project.pbxproj` |
+| Videos (VODs): list, playback, resume, quality menu | Chat menu → Videos; Past broadcasts on an offline channel | `lib/screens/channel/vods/` |
 
 ## Ad blocking
 
@@ -165,6 +166,31 @@ gh api -H 'Accept: application/vnd.github.raw' repos/<you>/frosty-diagnostics/co
 ```
 
 or `git clone` / `git pull` the repository.
+
+## Videos (VODs)
+
+Unlike the rest of this page, this works on **Android and iOS**, with
+either player setting: videos always play in the native player.
+
+- **Where**: chat menu (⋯) → **Videos**, or **Past broadcasts** on the
+  player of an offline channel. Tabs for past broadcasts, highlights and
+  uploads; a lock marks videos Twitch restricts (e.g. sub-only).
+- **How**: the list comes from Helix `GET /videos`. Playback asks GQL for a
+  VOD access token (`videoPlaybackAccessToken`) and loads Usher's
+  `/vod/<id>.m3u8`, the same way the live player loads streams. With your
+  Twitch web login linked, sub-only videos play if you are subscribed;
+  otherwise they show a "subscribers only" message. Nothing works around
+  Twitch's access rules.
+- **Controls**: the platform's own player controls (seek, PiP, AirPlay,
+  fullscreen), plus a quality menu (gear icon). The starting quality follows
+  the live player's rules and shares the per-channel last-picked quality.
+  On iOS a fixed quality loads as a new item, so the player seeks back to
+  where it was after a switch.
+- **Resume**: the position is saved every 10 s, on pause and on leaving.
+  Under 30 s in, or within a minute of the end, the video starts over.
+- **Ads**: none, and no proxy needed. Twitch doesn't build ads into VOD
+  playlists (checked on a public VOD, December 2026); the website's player
+  requests them separately, which is what uBlock blocks in a browser.
 
 ## Keeping up with upstream
 
