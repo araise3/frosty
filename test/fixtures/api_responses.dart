@@ -348,3 +348,30 @@ const sevenTVEventJson = {
     'condition': {'object_id': 'set_abc123'},
   },
 };
+
+/// Helix /videos response: one public past broadcast with a cursor.
+const twitchVideosResponse = {
+  'data': [
+    {
+      'id': '2300000001',
+      'stream_id': '319636964965',
+      'user_id': '12345',
+      'user_login': 'testuser',
+      'user_name': 'TestUser',
+      'title': 'Test Broadcast',
+      'description': '',
+      'created_at': '2026-12-06T14:22:32Z',
+      'published_at': '2026-12-06T14:22:32Z',
+      'url': 'https://www.twitch.tv/videos/2300000001',
+      'thumbnail_url':
+          'https://static-cdn.jtvnw.net/cf_vods/abc/thumb/thumb0-%{width}x%{height}.jpg',
+      'viewable': 'public',
+      'view_count': 91785,
+      'language': 'de',
+      'type': 'archive',
+      'duration': '7h31m1s',
+      'muted_segments': null,
+    },
+  ],
+  'pagination': {'cursor': 'next_cursor'},
+};

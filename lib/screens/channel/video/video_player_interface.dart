@@ -13,6 +13,9 @@ abstract class VideoPlayerInterface {
   /// persistence (e.g. last-selected quality).
   String get userLogin;
 
+  /// Twitch user ID of that channel.
+  String get userId;
+
   bool get loading;
   bool get paused;
   bool get overlayVisible;

@@ -6,7 +6,7 @@ import 'package:frosty/apis/base_api_client.dart';
 import 'package:frosty/constants.dart';
 import 'package:frosty/models/playback_access_token.dart';
 
-/// Twitch GQL API client for fetching playback access tokens.
+/// Twitch GQL API client for fetching live and VOD playback access tokens.
 ///
 /// Uses the Twitch web client ID (not the app's registered client ID)
 /// since the GQL endpoint requires it.
@@ -40,20 +40,49 @@ class TwitchGqlApi extends BaseApiClient {
   Future<PlaybackAccessToken> getPlaybackAccessToken({
     required String login,
     String? authToken,
-  }) async {
-    final headers = <String, String>{
-      'Client-ID': twitchGqlClientId,
-      'User-Agent': playbackUserAgent,
-      if (authToken != null) 'Authorization': 'OAuth $authToken',
-    };
-
-    final variables = {
+  }) => _playbackAccessToken(
+    variables: {
       'isLive': true,
       'login': login,
       'isVod': false,
       'vodID': '',
       'playerType': 'site',
       'platform': 'web',
+    },
+    field: 'streamPlaybackAccessToken',
+    authToken: authToken,
+  );
+
+  /// Fetches a playback access token for the VOD [videoId].
+  ///
+  /// Twitch decides here who may watch the video: with [authToken] (the web
+  /// session token) a subscriber gets sub-only VODs, without it only public
+  /// ones play.
+  Future<PlaybackAccessToken> getVodPlaybackAccessToken({
+    required String videoId,
+    String? authToken,
+  }) => _playbackAccessToken(
+    variables: {
+      'isLive': false,
+      'login': '',
+      'isVod': true,
+      'vodID': videoId,
+      'playerType': 'site',
+      'platform': 'web',
+    },
+    field: 'videoPlaybackAccessToken',
+    authToken: authToken,
+  );
+
+  Future<PlaybackAccessToken> _playbackAccessToken({
+    required Map<String, Object> variables,
+    required String field,
+    String? authToken,
+  }) async {
+    final headers = <String, String>{
+      'Client-ID': twitchGqlClientId,
+      'User-Agent': playbackUserAgent,
+      if (authToken != null) 'Authorization': 'OAuth $authToken',
     };
 
     Future<JsonMap> query(Map<String, Object> body) =>
@@ -86,10 +115,11 @@ class TwitchGqlApi extends BaseApiClient {
               'query PlaybackAccessToken_Template(\$login: String!, \$isLive: Boolean!, \$vodID: ID!, \$isVod: Boolean!, \$playerType: String!) { streamPlaybackAccessToken(channelName: \$login, params: {platform: "web", playerBackend: "mediaplayer", playerType: \$playerType}) @include(if: \$isLive) { value signature __typename } videoPlaybackAccessToken(id: \$vodID, params: {platform: "web", playerBackend: "mediaplayer", playerType: \$playerType}) @include(if: \$isVod) { value signature __typename } }',
           'variables': variables,
         }),
+        field: field,
       );
     }
 
-    return PlaybackAccessToken.fromGqlResponse(response);
+    return PlaybackAccessToken.fromGqlResponse(response, field: field);
   }
 
   /// Builds the HLS stream URL for the given channel [login] and [token].
@@ -111,6 +141,27 @@ class TwitchGqlApi extends BaseApiClient {
         '&fast_bread=true'
         '&supported_codecs=av1,h265,h264'
         '&reassignments_supported=true'
+        '&platform=web'
+        '&player_backend=mediaplayer'
+        '&play_session_id=${_randomSessionId()}'
+        '&playlist_include_framerate=true'
+        '&p=$random';
+  }
+
+  /// Builds the HLS playlist URL for the VOD [videoId] and its [token].
+  String buildVodHlsUrl({
+    required String videoId,
+    required PlaybackAccessToken token,
+  }) {
+    final random = Random().nextInt(999999);
+    final encodedToken = Uri.encodeComponent(token.value);
+
+    return 'https://usher.ttvnw.net/vod/$videoId.m3u8'
+        '?sig=${token.signature}'
+        '&token=$encodedToken'
+        '&allow_source=true'
+        '&allow_audio_only=true'
+        '&supported_codecs=av1,h265,h264'
         '&platform=web'
         '&player_backend=mediaplayer'
         '&play_session_id=${_randomSessionId()}'

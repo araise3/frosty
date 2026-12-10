@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:frosty/apis/base_api_client.dart';
 import 'package:frosty/apis/twitch_api.dart';
 import 'package:frosty/models/emotes.dart';
+import 'package:frosty/models/video.dart';
 import 'package:http_mock_adapter/http_mock_adapter.dart';
 
 import '../fixtures/api_responses.dart';
@@ -382,6 +383,46 @@ void main() {
       final streams = await api.getTopStreams(cursor: 'page2_cursor');
 
       expect(streams.data, isEmpty);
+    });
+  });
+
+  group('getVideos', () {
+    test('requests past broadcasts for the user by default', () async {
+      dioAdapter.onGet(
+        'https://api.twitch.tv/helix/videos',
+        (server) => server.reply(200, twitchVideosResponse),
+        queryParameters: {'user_id': '12345', 'type': 'archive', 'first': '20'},
+      );
+
+      final videos = await api.getVideos(userId: '12345');
+
+      expect(videos.data.single.id, '2300000001');
+      expect(videos.cursor, 'next_cursor');
+    });
+
+    test('passes type and cursor', () async {
+      dioAdapter.onGet(
+        'https://api.twitch.tv/helix/videos',
+        (server) => server.reply(200, {
+          'data': <dynamic>[],
+          'pagination': <String, String>{},
+        }),
+        queryParameters: {
+          'user_id': '12345',
+          'type': 'highlight',
+          'first': '20',
+          'after': 'page2_cursor',
+        },
+      );
+
+      final videos = await api.getVideos(
+        userId: '12345',
+        type: VideoType.highlight,
+        cursor: 'page2_cursor',
+      );
+
+      expect(videos.data, isEmpty);
+      expect(videos.cursor, isNull);
     });
   });
 

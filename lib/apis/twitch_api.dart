@@ -10,6 +10,7 @@ import 'package:frosty/models/followed_channel.dart';
 import 'package:frosty/models/shared_chat_session.dart';
 import 'package:frosty/models/stream.dart';
 import 'package:frosty/models/user.dart';
+import 'package:frosty/models/video.dart';
 
 /// The Twitch service for making API calls.
 class TwitchApi extends BaseApiClient {
@@ -228,6 +229,20 @@ class TwitchApi extends BaseApiClient {
     final data = await get<JsonMap>('/streams', queryParameters: queryParams);
 
     return StreamsTwitch.fromJson(data);
+  }
+
+  /// Returns a page of [userId]'s videos of the given [type], newest first.
+  Future<VideosTwitch> getVideos({
+    required String userId,
+    VideoType type = VideoType.archive,
+    String? cursor,
+  }) async {
+    final queryParams = {'user_id': userId, 'type': type.name, 'first': '20'};
+    if (cursor != null) queryParams['after'] = cursor;
+
+    final data = await get<JsonMap>('/videos', queryParameters: queryParams);
+
+    return VideosTwitch.fromJson(data);
   }
 
   /// Returns a [StreamTwitch] object containing the stream info associated with the given [userLogin].

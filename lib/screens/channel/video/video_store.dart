@@ -33,6 +33,7 @@ abstract class VideoStoreBase with Store implements VideoPlayerInterface {
   final String userLogin;
 
   /// The user ID of the current channel.
+  @override
   final String userId;
 
   final AuthStore authStore;

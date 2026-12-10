@@ -25,14 +25,18 @@ class PlaybackAccessToken {
   /// (matches streamlink's filter).
   static final _nonQualityNameRe = RegExp(r'^((.+_)?archives|live|chunked)');
 
-  factory PlaybackAccessToken.fromGqlResponse(Map<String, dynamic> json) {
+  /// Parses a `PlaybackAccessToken` GQL response. Live tokens are under
+  /// `streamPlaybackAccessToken`; pass `videoPlaybackAccessToken` as [field]
+  /// for a VOD token.
+  factory PlaybackAccessToken.fromGqlResponse(
+    Map<String, dynamic> json, {
+    String field = 'streamPlaybackAccessToken',
+  }) {
     final data =
-        (json['data'] as Map<String, dynamic>?)?['streamPlaybackAccessToken']
+        (json['data'] as Map<String, dynamic>?)?[field]
             as Map<String, dynamic>?;
     if (data == null) {
-      throw const FormatException(
-        'streamPlaybackAccessToken missing from GQL response',
-      );
+      throw FormatException('$field missing from GQL response');
     }
 
     final value = data['value'] as String;

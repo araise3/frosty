@@ -68,6 +68,16 @@ void main() {
       expect(token.restrictedQualities, isEmpty);
     });
 
+    test('reads a VOD token from videoPlaybackAccessToken', () {
+      final token = PlaybackAccessToken.fromGqlResponse({
+        'data': {
+          'videoPlaybackAccessToken': {'value': '{}', 'signature': 'vodsig'},
+        },
+      }, field: 'videoPlaybackAccessToken');
+
+      expect(token.signature, 'vodsig');
+    });
+
     test('throws FormatException when token is missing', () {
       expect(
         () => PlaybackAccessToken.fromGqlResponse({'data': null}),

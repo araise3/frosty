@@ -15,6 +15,7 @@ import 'package:frosty/models/stream.dart';
 import 'package:frosty/screens/channel/video/chat_latency_sync.dart';
 import 'package:frosty/screens/channel/video/native_video_player_interface.dart';
 import 'package:frosty/screens/channel/video/playlist_proxy.dart';
+import 'package:frosty/screens/channel/video/quality_menu.dart';
 import 'package:frosty/screens/channel/video/stream_info_poller.dart';
 import 'package:frosty/screens/channel/video/video_timing_constants.dart';
 import 'package:frosty/screens/settings/stores/auth_store.dart';
@@ -37,6 +38,7 @@ abstract class NativeVideoStoreBase
 
   @override
   final String userLogin;
+  @override
   final String userId;
   final String displayName;
   final TwitchApi twitchApi;
@@ -90,7 +92,6 @@ abstract class NativeVideoStoreBase
 
   /// Active [PlaylistProxy] session, when ad blocking is on.
   String? _proxySessionId;
-  static final _bareResolutionRe = RegExp(r'^(\d+)p$');
 
   final _pip = SimplePip();
   late final ChatLatencySync _chatLatencySync =
@@ -328,28 +329,8 @@ abstract class NativeVideoStoreBase
 
       _qualitiesSub = _controller!.qualitiesStream.listen((qualities) {
         runInAction(() {
-          // Filter out the plugin's auto entry (we add our own) and deduplicate.
-          final seen = <String>{};
-          final filtered = qualities
-              .where((q) => !q.isAuto && seen.add(q.label))
-              .toList();
-
-          // Remove bare "{height}p" entries when a fps-suffixed version
-          // (e.g. "160p30") exists at the same height. The bare entry is
-          // typically a duplicate HLS variant with missing FRAME-RATE that
-          // causes frozen video when selected.
-          final labels = filtered.map((q) => q.label).toSet();
-          filtered.removeWhere((q) {
-            final bare = _bareResolutionRe.firstMatch(q.label);
-            if (bare == null) return false;
-            final height = bare.group(1)!;
-            return labels.any(
-              (l) => l != q.label && l.startsWith('${height}p'),
-            );
-          });
-
-          // Reverse so highest quality comes first.
-          _qualityObjects = filtered.reversed.toList();
+          // Highest first, without the plugin's Auto (we add our own).
+          _qualityObjects = menuQualities(qualities);
           _availableStreamQualities = [
             'Auto',
             ..._qualityObjects.map((q) => q.label),

@@ -7,15 +7,16 @@ import 'package:frosty/constants.dart';
 import 'package:frosty/screens/channel/chat/details/chat_users_list.dart';
 import 'package:frosty/screens/channel/chat/stores/chat_store.dart';
 import 'package:frosty/screens/channel/video/native_video_store.dart';
+import 'package:frosty/screens/channel/video/quality_menu.dart';
 import 'package:frosty/screens/channel/video/stream_info_bar.dart';
 import 'package:frosty/screens/channel/video/video_player_interface.dart';
+import 'package:frosty/screens/channel/vods/vod_list.dart';
 import 'package:frosty/screens/settings/stores/settings_store.dart';
 import 'package:frosty/theme.dart';
 import 'package:frosty/utils.dart';
 import 'package:frosty/utils/context_extensions.dart';
 import 'package:frosty/utils/modal_bottom_sheet.dart';
 import 'package:frosty/widgets/live_indicator.dart';
-import 'package:frosty/widgets/section_header.dart';
 import 'package:frosty/widgets/uptime.dart';
 import 'package:intl/intl.dart';
 import 'package:native_device_orientation/native_device_orientation.dart';
@@ -83,56 +84,20 @@ class VideoOverlay extends StatelessWidget {
       color: surfaceColor,
       onPressed: () {
         videoStore.updateStreamQualities();
-        showModalBottomSheetWithProperFocus(
+        showQualityMenu(
           context: context,
-          builder: (context) => Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SectionHeader(
-                'Quality',
-                padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
-                isFirst: true,
+          qualities: () => videoStore.availableStreamQualities,
+          selected: () => videoStore.streamQuality,
+          restricted: () => videoStore.restrictedStreamQualities,
+          onSelected: (quality) {
+            videoStore.setStreamQuality(quality);
+            SharedPreferences.getInstance().then(
+              (prefs) => prefs.setString(
+                lastStreamQualityKey(videoStore.userLogin),
+                quality,
               ),
-              Flexible(
-                child: Observer(
-                  builder: (context) => ListView(
-                    shrinkWrap: true,
-                    primary: false,
-                    children: [
-                      ...videoStore.availableStreamQualities.map(
-                        (quality) => ListTile(
-                          trailing: videoStore.streamQuality == quality
-                              ? const Icon(Icons.check_rounded)
-                              : null,
-                          title: Text(quality),
-                          onTap: () {
-                            videoStore.setStreamQuality(quality);
-                            SharedPreferences.getInstance().then(
-                              (prefs) => prefs.setString(
-                                lastStreamQualityKey(videoStore.userLogin),
-                                quality,
-                              ),
-                            );
-                            Navigator.pop(context);
-                          },
-                        ),
-                      ),
-                      // Qualities the broadcaster offers only to subscribers
-                      // (from the playback token's restricted_bitrates).
-                      ...videoStore.restrictedStreamQualities.map(
-                        (quality) => ListTile(
-                          enabled: false,
-                          title: Text(quality),
-                          subtitle: const Text('Subscribers only'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
+            );
+          },
         );
       },
     );
@@ -299,6 +264,28 @@ class VideoOverlay extends StatelessWidget {
                     ),
                   ),
                 ],
+              ),
+              // Offline: offer the channel's past broadcasts, below the
+              // player's centered offline icon.
+              Align(
+                alignment: const Alignment(0, 0.5),
+                child: TextButton.icon(
+                  style: TextButton.styleFrom(foregroundColor: surfaceColor),
+                  icon: const Icon(Icons.video_library_rounded),
+                  label: const Text('Past broadcasts'),
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      settings: const RouteSettings(name: VodList.routeName),
+                      builder: (context) => VodList(
+                        userId: videoStore.userId,
+                        displayName:
+                            offlineChannelInfo?.broadcasterName ??
+                            videoStore.userLogin,
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ],
           );
