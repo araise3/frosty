@@ -15,6 +15,15 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "5.2.15",
+          "buildVersion": "15",
+          "date": "2026-12-11T16:48:25Z",
+          "localizedDescription": "Frosty 5.2.15 (upstream 5.2.0)\n\n• Videos use Frosty's own player controls, like live streams: seek bar, 10-second skips, quality, picture-in-picture and AirPlay",
+          "downloadURL": "https://github.com/araise3/frosty/releases/download/sidestore-15/Frosty.ipa",
+          "size": 15479379,
+          "minOSVersion": "15.0"
+        },
+        {
           "version": "5.2.14",
           "buildVersion": "14",
           "date": "2026-12-11T09:51:05Z",
@@ -93,15 +102,6 @@
           "localizedDescription": "Frosty 5.2.0, upstream v5.2.0 + ad proxy fork (7914f7b).",
           "downloadURL": "https://github.com/araise3/frosty/releases/download/sidestore-5/Frosty.ipa",
           "size": 15384700,
-          "minOSVersion": "15.0"
-        },
-        {
-          "version": "5.2.0",
-          "buildVersion": "3",
-          "date": "2026-12-05T01:26:55Z",
-          "localizedDescription": "Frosty 5.2.0, upstream v5.2.0 + ad proxy fork (91fbe3d).",
-          "downloadURL": "https://github.com/araise3/frosty/releases/download/sidestore-3/Frosty.ipa",
-          "size": 15375814,
           "minOSVersion": "15.0"
         }
       ],
