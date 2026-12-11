@@ -98,6 +98,66 @@ void main() {
     });
   });
 
+  group('VodPlayerStoreBase.formatPlaybackTime', () {
+    String format(Duration time, Duration total) =>
+        VodPlayerStoreBase.formatPlaybackTime(time, total: total);
+
+    test('uses m:ss for videos under an hour', () {
+      const total = Duration(minutes: 45);
+      expect(format(Duration.zero, total), '0:00');
+      expect(format(const Duration(seconds: 7), total), '0:07');
+      expect(format(const Duration(minutes: 12, seconds: 5), total), '12:05');
+    });
+
+    test('uses h:mm:ss for videos of an hour or longer', () {
+      const total = Duration(hours: 3, minutes: 8, seconds: 33);
+      expect(format(const Duration(minutes: 2, seconds: 3), total), '0:02:03');
+      expect(format(total, total), '3:08:33');
+    });
+
+    test('shows hours once the position passes an hour', () {
+      expect(
+        format(const Duration(hours: 1, seconds: 1), Duration.zero),
+        '1:00:01',
+      );
+    });
+
+    test('never shows a negative time', () {
+      expect(
+        format(const Duration(seconds: -5), const Duration(minutes: 1)),
+        '0:00',
+      );
+    });
+  });
+
+  group('VodPlayerStoreBase.clampSeek', () {
+    const length = Duration(minutes: 10);
+
+    test('keeps a seek inside the video', () {
+      const target = Duration(minutes: 4);
+      expect(VodPlayerStoreBase.clampSeek(target, length), target);
+    });
+
+    test('stops at the start', () {
+      expect(
+        VodPlayerStoreBase.clampSeek(const Duration(seconds: -10), length),
+        Duration.zero,
+      );
+    });
+
+    test('stops at the end', () {
+      expect(
+        VodPlayerStoreBase.clampSeek(const Duration(minutes: 11), length),
+        length,
+      );
+    });
+
+    test('allows any forward seek while the length is unknown', () {
+      const target = Duration(hours: 2);
+      expect(VodPlayerStoreBase.clampSeek(target, Duration.zero), target);
+    });
+  });
+
   group('VodPlayerStore.resolveCdnUrl', () {
     late MockTwitchGqlApi gqlApi;
 

@@ -9,6 +9,7 @@ import 'package:frosty/constants.dart';
 import 'package:frosty/models/playback_access_token.dart';
 import 'package:frosty/models/video.dart';
 import 'package:frosty/screens/channel/video/quality_menu.dart';
+import 'package:frosty/screens/channel/video/video_timing_constants.dart';
 import 'package:frosty/screens/settings/stores/auth_store.dart';
 import 'package:frosty/screens/settings/stores/settings_store.dart';
 import 'package:frosty/utils/diagnostics.dart';
@@ -20,8 +21,9 @@ part 'vod_player_store.g.dart';
 
 class VodPlayerStore = VodPlayerStoreBase with _$VodPlayerStore;
 
-/// Plays one Twitch VOD in the native player (with its own controls),
-/// lets the viewer pick a quality and remembers where they stopped.
+/// Plays one Twitch VOD in the native player under Frosty's own overlay
+/// (see `vod_overlay.dart`), lets the viewer pick a quality and remembers
+/// where they stopped.
 abstract class VodPlayerStoreBase with Store {
   static int _nextId = 100000;
 
@@ -38,6 +40,9 @@ abstract class VodPlayerStoreBase with Store {
   /// How long a seek queued for a quality switch waits for playback to
   /// restart before it's dropped (so a later resume can't jump back).
   static const _pendingSeekTimeout = Duration(seconds: 15);
+
+  /// How far the skip buttons jump.
+  static const skipStep = Duration(seconds: 10);
 
   final VideoTwitch video;
   final TwitchGqlApi twitchGqlApi;
@@ -82,6 +87,44 @@ abstract class VodPlayerStoreBase with Store {
   DateTime _lastSaved = DateTime.fromMillisecondsSinceEpoch(0);
   var _disposed = false;
 
+  // Overlay state. Plain observables instead of @observable fields keep
+  // the generated part file unchanged.
+  final _position = Observable(Duration.zero);
+  late final _duration = Observable(video.length);
+  final _buffered = Observable(Duration.zero);
+  final _paused = Observable(false);
+  final _overlayShown = Observable(true);
+  final _isInPipMode = Observable(false);
+  final _airPlayAvailable = Observable(false);
+  final _scrubPosition = Observable<Duration?>(null);
+  Timer? _overlayTimer;
+  final _playerSubs = <StreamSubscription<Object?>>[];
+
+  /// The playback position, or where the seek bar is being dragged to.
+  Duration get position => _scrubPosition.value ?? _position.value;
+
+  /// The video's length: the player's once it knows, Helix's until then.
+  Duration get duration => _duration.value;
+
+  /// How far ahead of the start the player has buffered.
+  Duration get buffered => _buffered.value;
+
+  bool get paused => _paused.value;
+  bool get isInPipMode => _isInPipMode.value;
+  bool get airPlayAvailable => _airPlayAvailable.value;
+
+  /// Whether the seek bar is being dragged.
+  bool get scrubbing => _scrubPosition.value != null;
+
+  /// Whether the controls show. They stay up while paused, loading,
+  /// failed or scrubbing; otherwise a tap shows them until they auto-hide.
+  bool get overlayVisible =>
+      _overlayShown.value ||
+      _paused.value ||
+      _loading ||
+      _error != null ||
+      scrubbing;
+
   VodPlayerStoreBase({
     required this.video,
     required this.twitchGqlApi,
@@ -92,7 +135,9 @@ abstract class VodPlayerStoreBase with Store {
     _controller = NativeVideoPlayerController(
       id: _nextId++,
       autoPlay: true,
-      // Default true: the platform controls give seek, PiP and fullscreen.
+      // Frosty draws its own controls on top (VodOverlay), like the live
+      // player, instead of the platform player's.
+      showNativeControls: false,
       mediaInfo: NativeVideoPlayerMediaInfo(
         title: video.title,
         subtitle: video.userName,
@@ -129,6 +174,134 @@ abstract class VodPlayerStoreBase with Store {
     return null;
   }
 
+  /// [time] as `m:ss`, or as `h:mm:ss` when the video ([total]) runs an
+  /// hour or longer, so the position and the length line up.
+  static String formatPlaybackTime(Duration time, {required Duration total}) {
+    final t = time.isNegative ? Duration.zero : time;
+    final seconds = t.inSeconds.remainder(60).toString().padLeft(2, '0');
+    if (total.inHours > 0 || t.inHours > 0) {
+      final minutes = t.inMinutes.remainder(60).toString().padLeft(2, '0');
+      return '${t.inHours}:$minutes:$seconds';
+    }
+    return '${t.inMinutes}:$seconds';
+  }
+
+  /// [target] kept within the video: never before the start, and never
+  /// past the end once the [duration] is known.
+  static Duration clampSeek(Duration target, Duration duration) {
+    if (target.isNegative) return Duration.zero;
+    if (duration > Duration.zero && target > duration) return duration;
+    return target;
+  }
+
+  /// Shows the controls, or hides them when they're showing.
+  void handleTap() {
+    if (_overlayShown.value) {
+      _overlayTimer?.cancel();
+      runInAction(() => _overlayShown.value = false);
+    } else {
+      _showOverlay();
+    }
+  }
+
+  /// Pauses, or plays: from the start again once the video has ended.
+  void togglePlayPause() {
+    final controller = _controller;
+    if (controller == null) return;
+    if (_paused.value) {
+      final atEnd =
+          _duration.value > Duration.zero &&
+          _position.value >= _duration.value - const Duration(seconds: 1);
+      if (atEnd) seekTo(Duration.zero);
+      runInAction(() => _paused.value = false);
+      unawaited(controller.play());
+    } else {
+      runInAction(() => _paused.value = true);
+      unawaited(controller.pause());
+    }
+    _showOverlay();
+  }
+
+  /// Jumps [delta] ahead (or back, when negative).
+  void skip(Duration delta) => seekTo(_position.value + delta);
+
+  /// Seeks to [target], kept within the video.
+  void seekTo(Duration target) {
+    final controller = _controller;
+    if (controller == null) return;
+    final clamped = clampSeek(target, _duration.value);
+    // The viewer's seek wins over one still queued for a quality switch.
+    _pendingSeek = null;
+    _pendingSeekTimer?.cancel();
+    runInAction(() => _position.value = clamped);
+    unawaited(controller.seekTo(clamped));
+    _showOverlay();
+  }
+
+  /// The seek bar started moving at [position].
+  void startScrub(Duration position) {
+    _overlayTimer?.cancel();
+    updateScrub(position);
+  }
+
+  /// The seek bar is being dragged over [position].
+  void updateScrub(Duration position) => runInAction(
+    () => _scrubPosition.value = clampSeek(position, _duration.value),
+  );
+
+  /// The seek bar was let go at [position].
+  void endScrub(Duration position) {
+    runInAction(() => _scrubPosition.value = null);
+    seekTo(position);
+  }
+
+  /// Enters or leaves picture-in-picture. iOS only: on Android the plugin
+  /// supports it only from its own fullscreen mode, which isn't used here.
+  void togglePictureInPicture() {
+    final controller = _controller;
+    if (controller == null) return;
+    if (_isInPipMode.value) {
+      unawaited(controller.exitPictureInPicture());
+    } else {
+      unawaited(controller.enterPictureInPicture());
+    }
+  }
+
+  /// Opens the system AirPlay picker (iOS).
+  void showAirPlayPicker() => unawaited(_controller?.showAirPlayPicker());
+
+  /// Shows the controls and hides them again after a while.
+  void _showOverlay() {
+    runInAction(() => _overlayShown.value = true);
+    _overlayTimer?.cancel();
+    _overlayTimer = Timer(VideoTimingConstants.overlayAutoHide, () {
+      if (_disposed) return;
+      runInAction(() => _overlayShown.value = false);
+    });
+  }
+
+  void _listenToPlayer(NativeVideoPlayerController controller) {
+    if (_playerSubs.isNotEmpty) return;
+    runInAction(
+      () => _airPlayAvailable.value = controller.isAirplayAvailable,
+    );
+    _playerSubs.addAll([
+      controller.durationStream.listen((duration) {
+        if (duration <= Duration.zero) return;
+        runInAction(() => _duration.value = duration);
+      }),
+      controller.bufferedPositionStream.listen(
+        (buffered) => runInAction(() => _buffered.value = buffered),
+      ),
+      controller.isPipEnabledStream.listen(
+        (isPip) => runInAction(() => _isInPipMode.value = isPip),
+      ),
+      controller.isAirplayAvailableStream.listen(
+        (available) => runInAction(() => _airPlayAvailable.value = available),
+      ),
+    ]);
+  }
+
   /// Fetches a VOD token and loads the playlist into the player.
   @action
   Future<void> load() async {
@@ -139,6 +312,7 @@ abstract class VodPlayerStoreBase with Store {
       final resumeFuture = _resumeTarget();
       await controller.initialize();
       _qualitiesSub ??= controller.qualitiesStream.listen(_onQualities);
+      _listenToPlayer(controller);
       _pendingSeek = await resumeFuture;
       if (_disposed) return;
 
@@ -336,6 +510,9 @@ abstract class VodPlayerStoreBase with Store {
         _pendingSeekTimer?.cancel();
         final initial = _initialQuality;
         _initialQuality = null;
+        // The controls show while the video loads; once it plays they
+        // fade out after the usual delay.
+        if (!_hasPlayedOnce) _showOverlay();
         _hasPlayedOnce = true;
         if (initial != null) {
           // Switch first and land on the resume point in the new item,
@@ -344,11 +521,18 @@ abstract class VodPlayerStoreBase with Store {
         } else if (seek != null) {
           _controller?.seekTo(seek);
         }
-        runInAction(() => _loading = false);
+        runInAction(() {
+          _loading = false;
+          _paused.value = false;
+        });
       case PlayerActivityState.paused:
-        runInAction(() => _loading = false);
+        runInAction(() {
+          _loading = false;
+          _paused.value = true;
+        });
         _savePosition();
       case PlayerActivityState.completed:
+        runInAction(() => _paused.value = true);
         _clearPosition();
       case PlayerActivityState.error:
         runInAction(() {
@@ -365,6 +549,7 @@ abstract class VodPlayerStoreBase with Store {
     // that would overwrite the real position.
     if (_pendingSeek != null) return;
     _lastPosition = position;
+    runInAction(() => _position.value = position);
     final now = DateTime.now();
     if (now.difference(_lastSaved) > const Duration(seconds: 10)) {
       _lastSaved = now;
@@ -401,8 +586,12 @@ abstract class VodPlayerStoreBase with Store {
     _disposed = true;
     if (_lastPosition > Duration.zero) _savePosition();
     _pendingSeekTimer?.cancel();
+    _overlayTimer?.cancel();
     _qualitiesSub?.cancel();
     _positionSub?.cancel();
+    for (final sub in _playerSubs) {
+      sub.cancel();
+    }
     _controller?.removeActivityListener(_onActivity);
     _controller?.dispose();
   }

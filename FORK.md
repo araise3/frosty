@@ -186,8 +186,11 @@ either player setting: videos always play in the native player.
   and Usher's `/vod/<id>.m3u8`, the same way the live player loads streams.
   On that path, sub-only videos play if your Twitch web login is linked and
   you are subscribed; otherwise they show a "subscribers only" message.
-- **Controls**: the platform's own player controls (seek, PiP, AirPlay,
-  fullscreen), plus a quality menu (gear icon). The starting quality follows
+- **Controls**: Frosty's own overlay, styled like the live player's (tap to
+  show, fades after 5 s): play/pause, 10-second skips, a seek bar with the
+  buffered range, time, rotate, and on iOS picture-in-picture and AirPlay
+  (`lib/screens/channel/vods/vod_overlay.dart`). The gear opens the
+  quality menu. The starting quality follows
   the live player's rules and shares the per-channel last-picked quality.
   On iOS a fixed quality loads as a new item, so the player seeks back to
   where it was after a switch.
@@ -196,6 +199,20 @@ either player setting: videos always play in the native player.
 - **Ads**: none, and no proxy needed. Twitch doesn't build ads into VOD
   playlists (checked on a public VOD, December 2026); the website's player
   requests them separately, which is what uBlock blocks in a browser.
+
+## Building locally
+
+Follow the README's development setup, then:
+
+- Run with `ALLOW_DEBUG_SIGNED_RELEASE=1` set unless you have a
+  `key.properties`: Gradle evaluates the release signing config even for
+  debug builds and stops without it.
+- An Android emulator is fine for VODs and the shared UI. Ad blocking, low
+  latency, instant quality switches and diagnostics need iOS (a Mac with an
+  iPhone or simulator), or a SideStore build.
+- On Windows, if the project and the pub cache are on different drives, set
+  `kotlin.incremental=false` in `~/.gradle/gradle.properties`; otherwise
+  Kotlin fails with "this and base files have different roots".
 
 ## Keeping up with upstream
 
