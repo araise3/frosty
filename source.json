@@ -15,6 +15,15 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "5.2.14",
+          "buildVersion": "14",
+          "date": "2026-12-11T09:51:05Z",
+          "localizedDescription": "Frosty 5.2.14 (upstream 5.2.0)\n\n• Show hidden VODs and play them straight from the CloudFront CDN",
+          "downloadURL": "https://github.com/araise3/frosty/releases/download/sidestore-14/Frosty.ipa",
+          "size": 15464743,
+          "minOSVersion": "15.0"
+        },
+        {
           "version": "5.2.13",
           "buildVersion": "13",
           "date": "2026-12-10T17:32:32Z",
