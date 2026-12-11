@@ -21,7 +21,7 @@ Android and the WebView player behave like upstream.
 | SideStore/AltStore relaunch links ignored | — | `isSideloadStoreCallback` in `fork_update.dart` |
 | Firebase analytics/crash reporting off | — | `lib/main.dart`, `ios/Runner/Info.plist` |
 | Own bundle ID `com.frostyfork.frosty` | — | `ios/Runner.xcodeproj/project.pbxproj` |
-| Videos (VODs): list, playback, resume, quality menu | Chat menu → Videos; Past broadcasts on an offline channel | `lib/screens/channel/vods/` |
+| Videos (VODs): list incl. hidden ones, playback, resume, quality menu | Chat menu → Videos; Past broadcasts on an offline channel | `lib/screens/channel/vods/`, `lib/apis/vodvod_api.dart`, `lib/utils/vod_discovery.dart` |
 
 ## Ad blocking
 
@@ -174,13 +174,18 @@ either player setting: videos always play in the native player.
 
 - **Where**: chat menu (⋯) → **Videos**, or **Past broadcasts** on the
   player of an offline channel. Tabs for past broadcasts, highlights and
-  uploads; a lock marks videos Twitch restricts (e.g. sub-only).
-- **How**: the list comes from Helix `GET /videos`. Playback asks GQL for a
-  VOD access token (`videoPlaybackAccessToken`) and loads Usher's
-  `/vod/<id>.m3u8`, the same way the live player loads streams. With your
-  Twitch web login linked, sub-only videos play if you are subscribed;
-  otherwise they show a "subscribers only" message. Nothing works around
-  Twitch's access rules.
+  uploads. A lock marks videos Twitch restricts (e.g. sub-only). The
+  past-broadcasts tab is merged with the [vodvod.top](https://vodvod.top)
+  index, so broadcasts Twitch no longer lists — hidden or sub-only — show
+  up too, badged with an eye-off icon.
+- **How**: the list comes from Helix `GET /videos`. Playback first tries a
+  direct CloudFront playlist, built from a hash of the stream's login,
+  broadcast ID and start time — no token, and the only source for hidden
+  VODs. When the CDN can't serve it (uploads, or an unresolvable stream),
+  playback falls back to a GQL VOD access token (`videoPlaybackAccessToken`)
+  and Usher's `/vod/<id>.m3u8`, the same way the live player loads streams.
+  On that path, sub-only videos play if your Twitch web login is linked and
+  you are subscribed; otherwise they show a "subscribers only" message.
 - **Controls**: the platform's own player controls (seek, PiP, AirPlay,
   fullscreen), plus a quality menu (gear icon). The starting quality follows
   the live player's rules and shares the per-channel last-picked quality.
