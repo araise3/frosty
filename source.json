@@ -15,6 +15,15 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "5.2.16",
+          "buildVersion": "16",
+          "date": "2026-12-11T17:51:12Z",
+          "localizedDescription": "Frosty 5.2.16 (upstream 5.2.0)\n\n• Stream Rewind: tap the rewind button in a live stream to go back up to the start of the broadcast while chat stays live; LIVE returns to the stream\n• Videos no longer jump to their end when playback stalls",
+          "downloadURL": "https://github.com/araise3/frosty/releases/download/sidestore-16/Frosty.ipa",
+          "size": 15492092,
+          "minOSVersion": "15.0"
+        },
+        {
           "version": "5.2.15",
           "buildVersion": "15",
           "date": "2026-12-11T16:48:25Z",
@@ -93,15 +102,6 @@
           "localizedDescription": "Frosty 5.2.0, upstream v5.2.0 + ad proxy fork (2811039).",
           "downloadURL": "https://github.com/araise3/frosty/releases/download/sidestore-6/Frosty.ipa",
           "size": 15385298,
-          "minOSVersion": "15.0"
-        },
-        {
-          "version": "5.2.0",
-          "buildVersion": "5",
-          "date": "2026-12-05T17:20:35Z",
-          "localizedDescription": "Frosty 5.2.0, upstream v5.2.0 + ad proxy fork (7914f7b).",
-          "downloadURL": "https://github.com/araise3/frosty/releases/download/sidestore-5/Frosty.ipa",
-          "size": 15384700,
           "minOSVersion": "15.0"
         }
       ],
