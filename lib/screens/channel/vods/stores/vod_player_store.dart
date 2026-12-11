@@ -44,6 +44,10 @@ abstract class VodPlayerStoreBase with Store {
   /// How far the skip buttons jump.
   static const skipStep = Duration(seconds: 10);
 
+  /// Longest a live recording's startup may take before it counts as
+  /// done anyway (see [ready]).
+  static const startupTimeout = Duration(seconds: 10);
+
   final VideoTwitch video;
   final TwitchGqlApi twitchGqlApi;
   final AuthStore authStore;
@@ -109,6 +113,19 @@ abstract class VodPlayerStoreBase with Store {
   Timer? _overlayTimer;
   final _playerSubs = <StreamSubscription<Object?>>[];
 
+  // Startup of a live recording (see [ready]).
+  final _ready = Observable(false);
+  var _awaitingStartSeek = false;
+  Timer? _startupTimer;
+
+  /// Whether startup is over: playing at the start point, or failed.
+  ///
+  /// A live recording (Stream Rewind) loads muted and hidden while the live
+  /// stream keeps playing, and is swapped in only once it's at the point
+  /// the viewer rewound to, so the switch is one cut instead of a black
+  /// gap and a jump from the live edge.
+  bool get ready => _ready.value;
+
   /// The playback position, or where the seek bar is being dragged to.
   Duration get position => _scrubPosition.value ?? _position.value;
 
@@ -153,7 +170,8 @@ abstract class VodPlayerStoreBase with Store {
         subtitle: video.userName,
         artworkUrl: video.thumbnail(width: 640, height: 360),
       ),
-    )..addActivityListener(_onActivity);
+    )..addActivityListener(_onActivity)
+      ..addControlListener(_onControl);
     load();
   }
 
@@ -340,10 +358,15 @@ abstract class VodPlayerStoreBase with Store {
       // quality (Source); anything the CDN can't serve falls back to the
       // Usher token below.
       final liveUrl = liveRecordingUrl;
-      if (liveUrl != null && Platform.isIOS) {
-        // Report position and the growing length, and never snap to the
-        // live edge: the viewer is here to watch behind live.
-        await controller.setDvrPlayback(true);
+      if (liveUrl != null) {
+        // Silent until it's swapped in at the start point (see [ready]).
+        _startupTimer ??= Timer(startupTimeout, _finishStartup);
+        await controller.setVolume(0);
+        if (Platform.isIOS) {
+          // Report position and the growing length, and never snap to the
+          // live edge: the viewer is here to watch behind live.
+          await controller.setDvrPlayback(true);
+        }
       }
       final cdnUrl = liveUrl ?? await resolveCdnUrl();
       if (_disposed) return;
@@ -374,6 +397,7 @@ abstract class VodPlayerStoreBase with Store {
         _loading = false;
         _error = _errorMessage(e);
       });
+      _finishStartup();
     }
   }
 
@@ -534,7 +558,8 @@ abstract class VodPlayerStoreBase with Store {
         final seek = _pendingSeek;
         _pendingSeek = null;
         _pendingSeekTimer?.cancel();
-        final initial = _initialQuality;
+        // A live recording is a single quality; switching would reload it.
+        final initial = isLiveRecording ? null : _initialQuality;
         _initialQuality = null;
         // The controls show while the video loads; once it plays they
         // fade out after the usual delay.
@@ -545,8 +570,10 @@ abstract class VodPlayerStoreBase with Store {
           // rather than seeking and then reloading at 0.
           unawaited(_applyQuality(initial, restoreTo: seek));
         } else if (seek != null) {
+          if (!_ready.value) _awaitingStartSeek = true;
           _controller?.seekTo(seek);
         }
+        if (!_awaitingStartSeek) _finishStartup();
         runInAction(() {
           _loading = false;
           _paused.value = false;
@@ -565,9 +592,24 @@ abstract class VodPlayerStoreBase with Store {
           _loading = false;
           _error = _errorMessage(event.data ?? 'error');
         });
+        _finishStartup();
       default:
         break;
     }
+  }
+
+  void _onControl(PlayerControlEvent event) {
+    if (_disposed || event.state != PlayerControlState.seeked) return;
+    if (_awaitingStartSeek) _finishStartup();
+  }
+
+  /// Ends startup (see [ready]): unmutes a live recording.
+  void _finishStartup() {
+    _awaitingStartSeek = false;
+    _startupTimer?.cancel();
+    if (_disposed || _ready.value) return;
+    runInAction(() => _ready.value = true);
+    if (isLiveRecording) unawaited(_controller?.setVolume(1));
   }
 
   void _onPosition(Duration position) {
@@ -615,12 +657,14 @@ abstract class VodPlayerStoreBase with Store {
     if (_lastPosition > Duration.zero) _savePosition();
     _pendingSeekTimer?.cancel();
     _overlayTimer?.cancel();
+    _startupTimer?.cancel();
     _qualitiesSub?.cancel();
     _positionSub?.cancel();
     for (final sub in _playerSubs) {
       sub.cancel();
     }
     _controller?.removeActivityListener(_onActivity);
+    _controller?.removeControlListener(_onControl);
     _controller?.dispose();
   }
 }

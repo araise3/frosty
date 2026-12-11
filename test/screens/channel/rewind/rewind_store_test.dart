@@ -50,4 +50,20 @@ void main() {
       expect(recording.startedAt, DateTime.utc(2026, 12, 11, 14, 55, 50));
     });
   });
+
+  group('RewindStore.parseLatency', () {
+    test("reads the live player's latency reading", () {
+      expect(RewindStore.parseLatency('3s'), const Duration(seconds: 3));
+      expect(
+        RewindStore.parseLatency('1.5s'),
+        const Duration(milliseconds: 1500),
+      );
+    });
+
+    test('is zero when unknown', () {
+      expect(RewindStore.parseLatency(null), Duration.zero);
+      expect(RewindStore.parseLatency(''), Duration.zero);
+      expect(RewindStore.parseLatency('n/a'), Duration.zero);
+    });
+  });
 }

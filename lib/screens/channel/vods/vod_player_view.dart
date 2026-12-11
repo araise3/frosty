@@ -5,26 +5,40 @@ import 'package:frosty/screens/channel/video/quality_menu.dart';
 import 'package:frosty/screens/channel/vods/stores/vod_player_store.dart';
 import 'package:frosty/screens/channel/vods/vod_overlay.dart';
 
-/// The native player of a [VodPlayerStore] under Frosty's controls
-/// ([VodOverlay]), on black, filling its parent.
-///
-/// Used by the VOD screen and by Stream Rewind on the channel screen,
-/// which passes [onGoLive].
+/// The native player of a [VodPlayerStore] under Frosty's controls, on
+/// black, filling its parent: [VodVideoSurface] under [VodOverlayLayer],
+/// with a tap toggling the controls.
 class VodPlayerView extends StatelessWidget {
   final VodPlayerStore store;
 
-  /// Returns to the live stream (Stream Rewind); shows a LIVE button.
-  final VoidCallback? onGoLive;
+  const VodPlayerView({super.key, required this.store});
 
-  const VodPlayerView({super.key, required this.store, this.onGoLive});
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        VodVideoSurface(store: store),
+        GestureDetector(
+          onTap: store.handleTap,
+          // Transparent but hit-testable, so a tap on the hidden overlay
+          // still reaches the GestureDetector.
+          child: ColoredBox(
+            color: Colors.transparent,
+            child: VodOverlayLayer(store: store),
+          ),
+        ),
+      ],
+    );
+  }
+}
 
-  void _showQualityMenu(BuildContext context) => showQualityMenu(
-    context: context,
-    qualities: () => store.availableQualities,
-    selected: () => store.quality,
-    restricted: () => store.restrictedQualities,
-    onSelected: store.setQuality,
-  );
+/// The video of a [VodPlayerStore] with its loading spinner, on black.
+/// Covers the player with black once it fails; [VodOverlay] shows why.
+class VodVideoSurface extends StatelessWidget {
+  final VodPlayerStore store;
+
+  const VodVideoSurface({super.key, required this.store});
 
   @override
   Widget build(BuildContext context) {
@@ -46,8 +60,6 @@ class VodPlayerView extends StatelessWidget {
           Observer(
             builder: (_) {
               if (store.error != null) {
-                // Covers whatever the failed player left on screen; the
-                // overlay shows the message.
                 return const ColoredBox(color: Colors.black);
               }
               if (!store.loading) return const SizedBox.shrink();
@@ -61,34 +73,56 @@ class VodPlayerView extends StatelessWidget {
               );
             },
           ),
-          GestureDetector(
-            onTap: store.handleTap,
-            child: Observer(
-              builder: (context) {
-                final visible = store.overlayVisible;
-                return AnimatedOpacity(
-                  opacity: visible ? 1.0 : 0.0,
-                  curve: Curves.ease,
-                  duration: const Duration(milliseconds: 200),
-                  // Transparent but hit-testable, so a tap on the hidden
-                  // overlay still reaches the GestureDetector.
-                  child: ColoredBox(
-                    color: Colors.transparent,
-                    child: IgnorePointer(
-                      ignoring: !visible,
-                      child: VodOverlay(
-                        store: store,
-                        onQualityPressed: () => _showQualityMenu(context),
-                        onGoLive: onGoLive,
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
         ],
       ),
+    );
+  }
+}
+
+/// [VodOverlay], fading in and out with the store's overlay visibility.
+/// Taps aren't handled here: the parent decides what a tap does.
+class VodOverlayLayer extends StatelessWidget {
+  final VodPlayerStore store;
+
+  /// Returns to the live stream (Stream Rewind); shows a LIVE button.
+  final VoidCallback? onGoLive;
+
+  /// More buttons for the bottom bar, before rotate.
+  final List<Widget> extraActions;
+
+  const VodOverlayLayer({
+    super.key,
+    required this.store,
+    this.onGoLive,
+    this.extraActions = const [],
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Observer(
+      builder: (context) {
+        final visible = store.overlayVisible;
+        return AnimatedOpacity(
+          opacity: visible ? 1.0 : 0.0,
+          curve: Curves.ease,
+          duration: const Duration(milliseconds: 200),
+          child: IgnorePointer(
+            ignoring: !visible,
+            child: VodOverlay(
+              store: store,
+              onQualityPressed: () => showQualityMenu(
+                context: context,
+                qualities: () => store.availableQualities,
+                selected: () => store.quality,
+                restricted: () => store.restrictedQualities,
+                onSelected: store.setQuality,
+              ),
+              onGoLive: onGoLive,
+              extraActions: extraActions,
+            ),
+          ),
+        );
+      },
     );
   }
 }

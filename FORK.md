@@ -218,18 +218,25 @@ live.
   broadcast ID). The CDN path uses exactly GQL's start second; a few
   seconds either side are probed too. A miss is retried once after two
   minutes, in case the broadcast just started.
-- **Playback**: rewinding pauses the live player and covers it with the
-  recording, played by the VOD player (`VodPlayerStore` with
-  `liveRecordingUrl`, shown by `VodPlayerView`) under the VOD controls.
-  The time shows how far behind live you are; **LIVE** drops the
-  recording and reloads the live stream at the live edge. No ads: the
-  recording has none.
+- **Playback**: the recording is played by the VOD player
+  (`VodPlayerStore` with `liveRecordingUrl`). It loads muted and invisible
+  over the live player while the live stream keeps playing, seeks to the
+  point you rewound to (30 s plus the live delay back), and only then
+  takes the live player's place and the live player pauses: one cut, no
+  black gap. It sits in the channel screen's own player and overlay
+  slots, so portrait, landscape, fullscreen and the screen's gestures
+  (double tap for fullscreen, long press to hide the overlay) work as when
+  live. The VOD controls replace the live ones, plus a fullscreen button in
+  landscape; the time shows how far behind live you are, and **LIVE**
+  drops the recording and reloads the live stream at the live edge. No
+  ads: the recording has none.
 - **Player**: AVPlayer treats a growing playlist as live, so the
   plugin fork's DVR mode (`setDvrPlayback`) makes it report position and
   the growing length, and keeps it from jumping to the live edge after a
   stall, backgrounding or a call. Android's player has no DVR mode, so
   Stream Rewind is iOS-only.
-- **Code**: `lib/screens/channel/rewind/` (`RewindStore`, `RewindLayer`),
+- **Code**: `lib/screens/channel/rewind/` (`RewindStore`, `RewindVideo`,
+  `RewindOverlay`),
   `getLiveBroadcast` in `lib/apis/twitch_gql_api.dart`,
   `liveCdnProbeTimestamps` in `lib/utils/vod_discovery.dart`, and small
   `Fork:` edits in `channel.dart` and `video_overlay.dart`.

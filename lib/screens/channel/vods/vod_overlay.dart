@@ -27,11 +27,15 @@ class VodOverlay extends StatelessWidget {
   /// Returns to the live stream (Stream Rewind).
   final VoidCallback? onGoLive;
 
+  /// More buttons for the bottom bar, before rotate.
+  final List<Widget> extraActions;
+
   const VodOverlay({
     super.key,
     required this.store,
     required this.onQualityPressed,
     this.onGoLive,
+    this.extraActions = const [],
   });
 
   // Same as the live overlay's.
@@ -103,6 +107,7 @@ class VodOverlay extends StatelessWidget {
                   store: store,
                   color: color,
                   onGoLive: onGoLive,
+                  extraActions: extraActions,
                 ),
               ),
             ],
@@ -251,8 +256,14 @@ class _BottomBar extends StatelessWidget {
   final VodPlayerStore store;
   final Color color;
   final VoidCallback? onGoLive;
+  final List<Widget> extraActions;
 
-  const _BottomBar({required this.store, required this.color, this.onGoLive});
+  const _BottomBar({
+    required this.store,
+    required this.color,
+    this.onGoLive,
+    this.extraActions = const [],
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -318,6 +329,7 @@ class _BottomBar extends StatelessWidget {
                       ),
                       onPressed: store.togglePictureInPicture,
                     ),
+                  ...extraActions,
                   // Flutter can't rotate an iPad programmatically unless
                   // multitasking is off (same as the live overlay).
                   if (!isIPad())

@@ -6,8 +6,8 @@ import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:frosty/screens/channel/chat/stores/chat_store.dart';
 import 'package:frosty/screens/channel/chat/stores/chat_tabs_store.dart';
 import 'package:frosty/screens/channel/chat/widgets/chat_tabs.dart';
-import 'package:frosty/screens/channel/rewind/rewind_layer.dart';
 import 'package:frosty/screens/channel/rewind/rewind_store.dart';
+import 'package:frosty/screens/channel/rewind/rewind_widgets.dart';
 import 'package:frosty/screens/channel/video/native_video.dart';
 import 'package:frosty/screens/channel/video/native_video_store.dart';
 import 'package:frosty/screens/channel/video/stream_info_bar.dart';
@@ -321,21 +321,34 @@ class _VideoChatState extends State<VideoChat>
   Widget build(BuildContext context) {
     final settingsStore = _chatTabsStore.settingsStore;
 
+    final livePlayer = _videoStore is NativeVideoStore
+        ? NativeVideo(
+            // GlobalKey so the native platform view is *reparented* (not
+            // rebuilt) across the portrait↔landscape layout swap — without
+            // it, rotating destroys and recreates the player, forcing a
+            // reload. Mirrors the WebView Video below.
+            key: _videoKey,
+            nativeVideoStore: _videoStore,
+          )
+        : Video(
+            key: _videoKey,
+            videoStore: _videoStore as VideoStore,
+          );
+
     final player = GestureDetector(
       onLongPress: _videoStore.handleToggleOverlay,
-      child: _videoStore is NativeVideoStore
-          ? NativeVideo(
-              // GlobalKey so the native platform view is *reparented* (not
-              // rebuilt) across the portrait↔landscape layout swap — without
-              // it, rotating destroys and recreates the player, forcing a
-              // reload. Mirrors the WebView Video below.
-              key: _videoKey,
-              nativeVideoStore: _videoStore,
-            )
-          : Video(
-              key: _videoKey,
-              videoStore: _videoStore as VideoStore,
-            ),
+      // Fork: Stream Rewind's recording plays over the live player, in
+      // every layout the player slot is used in.
+      child: switch (_rewindStore) {
+        final rewindStore? => Stack(
+          fit: StackFit.expand,
+          children: [
+            livePlayer,
+            RewindVideo(store: rewindStore),
+          ],
+        ),
+        null => livePlayer,
+      },
     );
 
     final overlay = GestureDetector(
@@ -349,6 +362,9 @@ class _VideoChatState extends State<VideoChat>
         } else {
           if (_chatStore.textFieldFocusNode.hasFocus) {
             _chatStore.unfocusInput();
+          } else if (_rewindStore?.shownPlayer case final rewound?) {
+            // Fork: Stream Rewind's controls.
+            rewound.handleTap();
           } else {
             _videoStore.handleVideoTap();
           }
@@ -356,6 +372,19 @@ class _VideoChatState extends State<VideoChat>
       },
       child: Observer(
         builder: (_) {
+          // Fork: Stream Rewind's controls replace the live ones while the
+          // recording is shown.
+          if (_rewindStore case final rewindStore?
+              when rewindStore.shownPlayer != null) {
+            return ColoredBox(
+              color: Colors.transparent,
+              child: RewindOverlay(
+                store: rewindStore,
+                settingsStore: settingsStore,
+              ),
+            );
+          }
+
           final videoOverlay = VideoOverlay(
             videoStore: _videoStore,
             chatStore: _chatStore,
@@ -430,9 +459,6 @@ class _VideoChatState extends State<VideoChat>
               ? overlay
               : const SizedBox.shrink(),
         ),
-        // Fork: Stream Rewind covers the live player while rewound.
-        if (_rewindStore case final rewindStore?)
-          Positioned.fill(child: RewindLayer(store: rewindStore)),
       ],
     );
 

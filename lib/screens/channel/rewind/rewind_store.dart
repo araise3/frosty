@@ -59,6 +59,7 @@ class RewindStore {
   final _player = Observable<VodPlayerStore?>(null);
 
   ReactionDisposer? _disposeStreamReaction;
+  ReactionDisposer? _disposeReadyReaction;
   Timer? _retryTimer;
 
   /// The `startedAt` of the broadcast last looked up, so each broadcast is
@@ -86,11 +87,30 @@ class RewindStore {
   /// Whether the viewer can rewind this broadcast.
   bool get available => _recording.value != null;
 
-  /// The player of the recording while rewound, null while live.
+  /// The player of the recording from the rewind tap on (it loads hidden
+  /// until [shownPlayer] is set), null while live.
   VodPlayerStore? get player => _player.value;
 
-  /// Whether the viewer is watching behind live.
+  /// The recording's player once it's swapped in for the live one: at the
+  /// point the viewer rewound to, or failed. Null while live and while
+  /// the recording still loads behind the live stream.
+  VodPlayerStore? get shownPlayer {
+    final player = _player.value;
+    return player != null && player.ready ? player : null;
+  }
+
+  /// Whether the viewer chose to watch behind live (the recording may
+  /// still be loading).
   bool get rewinding => _player.value != null;
+
+  /// The live player's delay behind real time, from its latency reading
+  /// (`"3s"`), or zero when unknown.
+  @visibleForTesting
+  static Duration parseLatency(String? latency) {
+    final seconds = double.tryParse(latency?.replaceAll('s', '') ?? '');
+    if (seconds == null || seconds.isNegative) return Duration.zero;
+    return Duration(milliseconds: (seconds * 1000).round());
+  }
 
   /// Where in the recording to start to be [behind] the live point.
   @visibleForTesting
@@ -106,8 +126,9 @@ class RewindStore {
     return target.isNegative ? Duration.zero : target;
   }
 
-  /// Switches from the live stream to its recording, [behind] the live
-  /// point. The live player pauses meanwhile.
+  /// Switches from the live stream to its recording, [behind] what the
+  /// viewer sees now. The live stream keeps playing until the recording is
+  /// ready at that point, then pauses as the recording takes its place.
   void rewind([Duration behind = step]) {
     final recording = _recording.value;
     if (_disposed || recording == null || rewinding) return;
@@ -131,21 +152,28 @@ class RewindStore {
       startTs: recording.startTs,
     );
 
-    if (!liveStore.paused) liveStore.handlePausePlay();
     diag('player', 'rewind ${behind.inSeconds}s');
-    runInAction(
-      () => _player.value = VodPlayerStore(
-        video: video,
-        twitchGqlApi: twitchGqlApi,
-        authStore: authStore,
-        settingsStore: settingsStore,
-        startAt: rewindTarget(
-          startTs: recording.startTs,
-          now: current,
-          behind: behind,
-        ),
-        liveRecordingUrl: recording.playlistUrl,
+    final player = VodPlayerStore(
+      video: video,
+      twitchGqlApi: twitchGqlApi,
+      authStore: authStore,
+      settingsStore: settingsStore,
+      // What the viewer sees is the live delay behind real time already.
+      startAt: rewindTarget(
+        startTs: recording.startTs,
+        now: current,
+        behind: behind + parseLatency(liveStore.latency),
       ),
+      liveRecordingUrl: recording.playlistUrl,
+    );
+    runInAction(() => _player.value = player);
+    _disposeReadyReaction?.call();
+    _disposeReadyReaction = when(
+      (_) => player.ready,
+      () {
+        if (_player.value != player) return;
+        if (!liveStore.paused) liveStore.handlePausePlay();
+      },
     );
   }
 
@@ -154,10 +182,14 @@ class RewindStore {
   void goLive() {
     final player = _player.value;
     if (player == null) return;
+    final wasShown = player.ready;
+    _disposeReadyReaction?.call();
+    _disposeReadyReaction = null;
     runInAction(() => _player.value = null);
     player.dispose();
     diag('player', 'rewind: back to live');
-    unawaited(liveStore.handleRefresh());
+    // Still loading: the live stream never stopped.
+    if (wasShown) unawaited(liveStore.handleRefresh());
   }
 
   void _onBroadcast(String? startedAt) {
@@ -213,6 +245,7 @@ class RewindStore {
     _disposed = true;
     _retryTimer?.cancel();
     _disposeStreamReaction?.call();
+    _disposeReadyReaction?.call();
     _player.value?.dispose();
   }
 }
