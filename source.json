@@ -15,6 +15,15 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "5.2.17",
+          "buildVersion": "17",
+          "date": "2026-12-11T23:01:09Z",
+          "localizedDescription": "Frosty 5.2.17 (upstream 5.2.0)\n\n• Stream Rewind switches without a black gap, fills the screen in fullscreen, and keeps double tap for fullscreen and the other player gestures",
+          "downloadURL": "https://github.com/araise3/frosty/releases/download/sidestore-17/Frosty.ipa",
+          "size": 15492353,
+          "minOSVersion": "15.0"
+        },
+        {
           "version": "5.2.16",
           "buildVersion": "16",
           "date": "2026-12-11T17:51:12Z",
@@ -93,15 +102,6 @@
           "localizedDescription": "Frosty 5.2.0, upstream v5.2.0 + ad proxy fork (f8a47d0).",
           "downloadURL": "https://github.com/araise3/frosty/releases/download/sidestore-8/Frosty.ipa",
           "size": 15407697,
-          "minOSVersion": "15.0"
-        },
-        {
-          "version": "5.2.0",
-          "buildVersion": "6",
-          "date": "2026-12-05T17:33:25Z",
-          "localizedDescription": "Frosty 5.2.0, upstream v5.2.0 + ad proxy fork (2811039).",
-          "downloadURL": "https://github.com/araise3/frosty/releases/download/sidestore-6/Frosty.ipa",
-          "size": 15385298,
           "minOSVersion": "15.0"
         }
       ],
