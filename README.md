@@ -1,5 +1,5 @@
 > [!NOTE]
-> **This is a fork** of [tommyxchow/frosty](https://github.com/tommyxchow/frosty) for sideloading on iPhone, with proxy-based ad blocking, instant quality switches, a low latency mode and on-device diagnostics. See [FORK.md](FORK.md) for what it changes and [SIDESTORE.md](SIDESTORE.md) for installing and updates. The rest of this README is upstream's.
+> **This is a fork** of [tommyxchow/frosty](https://github.com/tommyxchow/frosty) for sideloading on iPhone, with proxy-based ad blocking, instant quality switches, a low latency mode, on-device diagnostics and VOD playback (including hidden VODs). See [FORK.md](FORK.md) for what it changes and [SIDESTORE.md](SIDESTORE.md) for installing and updates. The rest of this README is upstream's.
 
 ![Showcase of the Frosty app with screenshots in a masonry grid](https://github.com/tommyxchow/frosty/assets/54859075/09178dcc-2fd2-4618-8076-502719159424)
 
