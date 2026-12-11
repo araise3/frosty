@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:frosty/apis/base_api_client.dart';
 import 'package:frosty/constants.dart';
 import 'package:frosty/models/playback_access_token.dart';
+import 'package:frosty/utils/vod_discovery.dart';
 
 /// Twitch GQL API client for fetching live and VOD playback access tokens.
 ///
@@ -167,6 +168,55 @@ class TwitchGqlApi extends BaseApiClient {
         '&play_session_id=${_randomSessionId()}'
         '&playlist_include_framerate=true'
         '&p=$random';
+  }
+
+  /// Resolves a direct CloudFront playlist URL for the VOD recorded from
+  /// broadcast [broadcastId] on channel [login].
+  ///
+  /// Twitch pins every VOD path to exactly one host in a small pool; the
+  /// others answer 403. Each candidate in [startTimestamps] is probed
+  /// against all hosts in parallel with a 64-byte range request (a hit
+  /// answers 206 with the playlist head, a miss 403); candidates are
+  /// tried in order and the first hit wins. Returns null when no host
+  /// serves any candidate — the caller falls back to the Usher token.
+  Future<String?> resolveVodCdnUrl({
+    required String login,
+    required String broadcastId,
+    required Iterable<int> startTimestamps,
+  }) async {
+    for (final startTs in startTimestamps) {
+      final path = vodCdnPath(
+        login: login,
+        broadcastId: broadcastId,
+        startTs: startTs,
+      );
+      final hits = await Future.wait(
+        vodCdnHosts.map((host) => _probeVodCdnHost(host, path)),
+      );
+      for (final hit in hits) {
+        if (hit != null) {
+          debugPrint('TwitchGqlApi: VOD playlist served by $hit');
+          return hit;
+        }
+      }
+    }
+    return null;
+  }
+
+  /// Returns the playlist URL when [host] serves [path], null otherwise.
+  ///
+  /// Only the first 64 bytes are fetched; a wrong host answers 403 and
+  /// anything unexpected (timeout, offline, non-playlist body) counts as
+  /// a miss too.
+  Future<String?> _probeVodCdnHost(String host, String path) async {
+    final url = vodCdnPlaylistUrl(host: host, path: path);
+    try {
+      final data = await get<String>(url, headers: {'Range': 'bytes=0-63'});
+      if (data.startsWith('#EXTM3U')) return url;
+      return null;
+    } catch (e) {
+      return null;
+    }
   }
 
   /// 32-char hex play-session id, matching the web client and streamlink. Sent

@@ -35,6 +35,8 @@ dependencies:
     flutter:
         sdk: flutter
     json_annotation: ^4.12.0
+    # SHA-1 for the VOD CDN path prefix (dart:convert has no digest support).
+    crypto: ^3.0.6
 
     # The following adds the Cupertino Icons font to your application.
     # Use with the CupertinoIcons class for iOS style icons.

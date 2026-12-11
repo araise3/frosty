@@ -38,6 +38,14 @@ class VideoTwitch {
   /// Helix duration string, e.g. `3h8m33s`.
   final String duration;
 
+  /// When the underlying stream started, epoch seconds — the exact
+  /// timestamp in the video's CloudFront VOD path. Not part of the Helix
+  /// payload; set when the video is matched against (or synthesized from)
+  /// the vodvod index. Null means playback has to probe a window around
+  /// [createdAt].
+  @JsonKey(includeFromJson: false)
+  final int? startTs;
+
   const VideoTwitch(
     this.id,
     this.streamId,
@@ -50,11 +58,29 @@ class VideoTwitch {
     this.viewable,
     this.viewCount,
     this.type,
-    this.duration,
-  );
+    this.duration, {
+    this.startTs,
+  });
 
   factory VideoTwitch.fromJson(Map<String, dynamic> json) =>
       _$VideoTwitchFromJson(json);
+
+  /// A copy of this video with [startTs] set.
+  VideoTwitch withStartTs(int startTs) => VideoTwitch(
+    id,
+    streamId,
+    userId,
+    userLogin,
+    userName,
+    title,
+    createdAt,
+    thumbnailUrl,
+    viewable,
+    viewCount,
+    type,
+    duration,
+    startTs: startTs,
+  );
 
   static final _durationRe = RegExp(r'(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?');
 

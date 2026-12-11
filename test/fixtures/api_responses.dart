@@ -375,3 +375,95 @@ const twitchVideosResponse = {
   ],
   'pagination': {'cursor': 'next_cursor'},
 };
+
+// ── vodvod.top API Responses ──
+
+/// vodvod channel index shaped like `GET /channels/@testuser`:
+///
+/// - a synthesizable hidden broadcast (sub-only: `Public` false) whose
+///   stream matches [twitchVideosResponse] a few seconds earlier;
+/// - a newer hidden broadcast nobody listed;
+/// - an entry that is still recording, so every wrapper is invalid.
+const vodvodChannelBroadcastsResponse = [
+  {
+    'Link': '/m3u8/319636964965/1796566947/index.m3u8',
+    'Metadata': {
+      'ID': 'a1b2c3d4-0000-0000-0000-000000000001',
+      'MaxViews': 91785,
+      'StartTime': '2026-12-06T14:22:27Z',
+      'StreamerID': '12345',
+      'StreamID': '319636964965',
+      'StreamerLoginAtStart': 'testuser',
+      'GameNameAtStart': 'Just Chatting',
+      'LanguageAtStart': 'de',
+      'TitleAtStart': 'Test Broadcast',
+      'IsMatureAtStart': false,
+      'GameIDAtStart': '509658',
+      'BytesFound': {'Bool': true, 'Valid': true},
+      'Public': {'Bool': true, 'Valid': true},
+      'HlsDurationSeconds': {'Float64': 27061, 'Valid': true},
+      'BoxArtUrlAtStart': {
+        'String': 'https://static-cdn.jtvnw.net/ttv-boxart/509658-40x56.jpg',
+        'Valid': true,
+      },
+      'ProfileImageUrlAtStart': {
+        'String': 'https://static-cdn.jtvnw.net/profile.png',
+        'Valid': true,
+      },
+    },
+  },
+  {
+    'Link': '/m3u8/319561218279/1796923881/index.m3u8',
+    'Metadata': {
+      'ID': 'a1b2c3d4-0000-0000-0000-000000000002',
+      'MaxViews': 41822,
+      'StartTime': '2026-12-10T17:31:21Z',
+      'StreamerID': '12345',
+      'StreamID': '319561218279',
+      'StreamerLoginAtStart': 'testuser',
+      'GameNameAtStart': 'Just Chatting',
+      'LanguageAtStart': 'en',
+      'TitleAtStart': 'Hidden Sub-only Broadcast',
+      'IsMatureAtStart': false,
+      'GameIDAtStart': '509658',
+      'BytesFound': {'Bool': true, 'Valid': true},
+      'Public': {'Bool': false, 'Valid': true},
+      'HlsDurationSeconds': {'Float64': 23917.601, 'Valid': true},
+      'BoxArtUrlAtStart': {
+        'String': 'https://static-cdn.jtvnw.net/ttv-boxart/509658-40x56.jpg',
+        'Valid': true,
+      },
+      'ProfileImageUrlAtStart': {
+        'String': 'https://static-cdn.jtvnw.net/profile.png',
+        'Valid': true,
+      },
+    },
+  },
+  {
+    'Link': '/m3u8/319665731045/1796752848/index.m3u8',
+    'Metadata': {
+      'ID': 'a1b2c3d4-0000-0000-0000-000000000003',
+      'MaxViews': 25848,
+      'StartTime': '2026-12-08T18:00:48Z',
+      'StreamerID': '12345',
+      'StreamID': '319665731045',
+      'StreamerLoginAtStart': 'testuser',
+      'GameNameAtStart': 'Just Chatting',
+      'LanguageAtStart': 'en',
+      'TitleAtStart': 'Still Recording',
+      'IsMatureAtStart': false,
+      'GameIDAtStart': '509658',
+      'BytesFound': {'Bool': false, 'Valid': true},
+      'Public': {'Bool': false, 'Valid': true},
+      'HlsDurationSeconds': {'Float64': 0, 'Valid': false},
+      'BoxArtUrlAtStart': {
+        'String': 'https://static-cdn.jtvnw.net/ttv-boxart/509658-40x56.jpg',
+        'Valid': true,
+      },
+      'ProfileImageUrlAtStart': {
+        'String': 'https://static-cdn.jtvnw.net/profile.png',
+        'Valid': true,
+      },
+    },
+  },
+];

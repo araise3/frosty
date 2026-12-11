@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frosty/apis/twitch_gql_api.dart';
 import 'package:frosty/models/playback_access_token.dart';
+import 'package:frosty/utils/vod_discovery.dart';
 import 'package:http_mock_adapter/http_mock_adapter.dart';
 
 void main() {
@@ -108,6 +109,91 @@ void main() {
       expect(uri.queryParameters['token'], '{"a":1}');
       expect(uri.queryParameters['allow_source'], 'true');
       expect(uri.queryParameters['play_session_id'], hasLength(32));
+    });
+  });
+
+  group('resolveVodCdnUrl', () {
+    const login = 'testuser';
+    const broadcastId = '319561218279';
+    const startTs = 1796923881;
+    const playlistHead = '#EXTM3U\n#EXT-X-VERSION:3\n#EXTINF:6.0,\nseg0.ts\n';
+    const m3u8Type = 'application/vnd.apple.mpegurl';
+
+    // Probing every host in parallel means unstubbed hosts answer with an
+    // error, which counts as a miss — like a real 403 from the CDN.
+    String urlFor(String host, int ts) =>
+        'https://$host/${vodCdnPath(login: login, broadcastId: broadcastId, startTs: ts)}/chunked/index-dvr.m3u8';
+
+    test('returns the URL of the host that serves the playlist', () async {
+      const serving = 'd3fi1amfgojobc.cloudfront.net';
+      dioAdapter.onGet(
+        urlFor(serving, startTs),
+        (server) => server.reply(
+          206,
+          playlistHead,
+          headers: {Headers.contentTypeHeader: [m3u8Type]},
+        ),
+        headers: {'Range': 'bytes=0-63'},
+      );
+
+      final url = await api.resolveVodCdnUrl(
+        login: login,
+        broadcastId: broadcastId,
+        startTimestamps: const [startTs],
+      );
+
+      expect(url, urlFor(serving, startTs));
+    });
+
+    test('returns null when every host misses', () async {
+      // No stubs: every probe fails like a 403 from the CDN.
+      final url = await api.resolveVodCdnUrl(
+        login: login,
+        broadcastId: broadcastId,
+        startTimestamps: const [startTs],
+      );
+
+      expect(url, isNull);
+    });
+
+    test('tries the next timestamp when the first candidate misses', () async {
+      const fallbackTs = 1796923877;
+      const serving = 'dgeft87wbj63p.cloudfront.net';
+      dioAdapter.onGet(
+        urlFor(serving, fallbackTs),
+        (server) => server.reply(
+          206,
+          playlistHead,
+          headers: {Headers.contentTypeHeader: [m3u8Type]},
+        ),
+      );
+
+      final url = await api.resolveVodCdnUrl(
+        login: login,
+        broadcastId: broadcastId,
+        startTimestamps: const [startTs, fallbackTs],
+      );
+
+      expect(url, urlFor(serving, fallbackTs));
+    });
+
+    test('treats a body that is not a playlist as a miss', () async {
+      dioAdapter.onGet(
+        urlFor('d1m7jfoe9zdc1j.cloudfront.net', startTs),
+        (server) => server.reply(
+          200,
+          '<html>error</html>',
+          headers: {Headers.contentTypeHeader: ['text/html']},
+        ),
+      );
+
+      final url = await api.resolveVodCdnUrl(
+        login: login,
+        broadcastId: broadcastId,
+        startTimestamps: const [startTs],
+      );
+
+      expect(url, isNull);
     });
   });
 }

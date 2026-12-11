@@ -279,6 +279,7 @@ class VideoOverlay extends StatelessWidget {
                       settings: const RouteSettings(name: VodList.routeName),
                       builder: (context) => VodList(
                         userId: videoStore.userId,
+                        login: videoStore.userLogin,
                         displayName:
                             offlineChannelInfo?.broadcasterName ??
                             videoStore.userLogin,

@@ -1,5 +1,19 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frosty/apis/twitch_gql_api.dart';
+import 'package:frosty/models/video.dart';
 import 'package:frosty/screens/channel/vods/stores/vod_player_store.dart';
+import 'package:frosty/screens/settings/stores/auth_store.dart';
+import 'package:frosty/screens/settings/stores/settings_store.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../../fixtures/api_responses.dart';
+
+class MockTwitchGqlApi extends Mock implements TwitchGqlApi {}
+
+class MockAuthStore extends Mock implements AuthStore {}
+
+class MockSettingsStore extends Mock implements SettingsStore {}
 
 void main() {
   group('VodPlayerStoreBase.resumePosition', () {
@@ -81,6 +95,100 @@ void main() {
         VodPlayerStoreBase.startingQuality(['Auto'], preferHighest: true),
         isNull,
       );
+    });
+  });
+
+  group('VodPlayerStore.resolveCdnUrl', () {
+    late MockTwitchGqlApi gqlApi;
+
+    setUp(() {
+      // The store constructor kicks off load(), which reads the saved
+      // position before it waits for the platform view.
+      SharedPreferences.setMockInitialValues({});
+      gqlApi = MockTwitchGqlApi();
+    });
+
+    VodPlayerStore storeFor(VideoTwitch video) => VodPlayerStore(
+      video: video,
+      twitchGqlApi: gqlApi,
+      authStore: MockAuthStore(),
+      settingsStore: MockSettingsStore(),
+    );
+
+    VideoTwitch fixtureVideo({int? startTs}) {
+      final video = VideosTwitch.fromJson(twitchVideosResponse).data.single;
+      return startTs == null ? video : video.withStartTs(startTs);
+    }
+
+    test('uses the exact start timestamp when the index provides one', () async {
+      when(
+        () => gqlApi.resolveVodCdnUrl(
+          login: 'testuser',
+          broadcastId: '319636964965',
+          startTimestamps: [1796566947],
+        ),
+      ).thenAnswer(
+        (_) async => 'https://d1m7jfoe9zdc1j.cloudfront.net/'
+            'p/chunked/index-dvr.m3u8',
+      );
+
+      final store = storeFor(fixtureVideo(startTs: 1796566947));
+      expect(
+        await store.resolveCdnUrl(),
+        'https://d1m7jfoe9zdc1j.cloudfront.net/p/chunked/index-dvr.m3u8',
+      );
+    });
+
+    test('probes the createdAt window when no exact timestamp is known', () async {
+      // The CDN timestamp runs a few seconds ahead of Helix's createdAt
+      // (measured: 4-8s), so the window is probed newest-first.
+      when(
+        () => gqlApi.resolveVodCdnUrl(
+          login: 'testuser',
+          broadcastId: '319636964965',
+          startTimestamps: [
+            1796566948,
+            1796566947,
+            1796566946,
+            1796566945,
+            1796566944,
+          ],
+        ),
+      ).thenAnswer(
+        (_) async => 'https://dgeft87wbj63p.cloudfront.net/'
+            'p/chunked/index-dvr.m3u8',
+      );
+
+      final store = storeFor(fixtureVideo());
+      expect(
+        await store.resolveCdnUrl(),
+        'https://dgeft87wbj63p.cloudfront.net/p/chunked/index-dvr.m3u8',
+      );
+    });
+
+    test('never probes for uploads, which have no broadcast to hash', () async {
+      final upload = VideoTwitch.fromJson(
+        Map<String, dynamic>.from(
+          (twitchVideosResponse['data'] as List).single as Map,
+        )..['stream_id'] = null,
+      );
+
+      final store = storeFor(upload);
+      expect(await store.resolveCdnUrl(), isNull);
+      verifyZeroInteractions(gqlApi);
+    });
+
+    test('returns null when no host serves the playlist', () async {
+      when(
+        () => gqlApi.resolveVodCdnUrl(
+          login: 'testuser',
+          broadcastId: '319636964965',
+          startTimestamps: [1796566947],
+        ),
+      ).thenAnswer((_) async => null);
+
+      final store = storeFor(fixtureVideo(startTs: 1796566947));
+      expect(await store.resolveCdnUrl(), isNull);
     });
   });
 }

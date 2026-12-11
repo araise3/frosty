@@ -12,6 +12,7 @@ import 'package:frosty/screens/channel/video/quality_menu.dart';
 import 'package:frosty/screens/settings/stores/auth_store.dart';
 import 'package:frosty/screens/settings/stores/settings_store.dart';
 import 'package:frosty/utils/diagnostics.dart';
+import 'package:frosty/utils/vod_discovery.dart';
 import 'package:mobx/mobx.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -135,20 +136,35 @@ abstract class VodPlayerStoreBase with Store {
     _error = null;
     try {
       final controller = _controller!;
-      final tokenFuture = _fetchToken();
       final resumeFuture = _resumeTarget();
       await controller.initialize();
       _qualitiesSub ??= controller.qualitiesStream.listen(_onQualities);
-      final token = await tokenFuture;
       _pendingSeek = await resumeFuture;
       if (_disposed) return;
-      runInAction(() => _restrictedQualities = token.restrictedQualities);
 
-      diag('player', 'loading VOD ${video.id}');
-      await controller.loadUrl(
-        url: twitchGqlApi.buildVodHlsUrl(videoId: video.id, token: token),
-        headers: TwitchGqlApi.playbackHttpHeaders,
-      );
+      // Prefer the direct CloudFront playlist: it needs no token and is
+      // the only source for hidden and sub-only VODs. It's a single
+      // quality (Source); anything the CDN can't serve falls back to the
+      // Usher token below.
+      final cdnUrl = await resolveCdnUrl();
+      if (_disposed) return;
+      if (cdnUrl != null) {
+        diag('player', 'loading VOD ${video.id} from CDN');
+        await controller.loadUrl(
+          url: cdnUrl,
+          headers: TwitchGqlApi.playbackHttpHeaders,
+        );
+      } else {
+        final token = await _fetchToken();
+        if (_disposed) return;
+        runInAction(() => _restrictedQualities = token.restrictedQualities);
+
+        diag('player', 'loading VOD ${video.id}');
+        await controller.loadUrl(
+          url: twitchGqlApi.buildVodHlsUrl(videoId: video.id, token: token),
+          headers: TwitchGqlApi.playbackHttpHeaders,
+        );
+      }
       if (_disposed) return;
 
       _positionSub ??= controller.positionStream.listen(_onPosition);
@@ -248,6 +264,27 @@ abstract class VodPlayerStoreBase with Store {
     _pendingSeek = position;
     _pendingSeekTimer?.cancel();
     _pendingSeekTimer = Timer(_pendingSeekTimeout, () => _pendingSeek = null);
+  }
+
+  /// The direct CloudFront playlist URL for this video, or null when it
+  /// can't play from the CDN: uploads and highlights have no broadcast to
+  /// build a path from, and neither the exact start timestamp nor a
+  /// probe window may resolve.
+  @visibleForTesting
+  Future<String?> resolveCdnUrl() async {
+    final broadcastId = video.streamId;
+    final login = video.userLogin;
+    if (broadcastId == null || login.isEmpty) return null;
+    final timestamps = cdnProbeTimestamps(
+      startTs: video.startTs,
+      createdAt: DateTime.tryParse(video.createdAt),
+    );
+    if (timestamps.isEmpty) return null;
+    return twitchGqlApi.resolveVodCdnUrl(
+      login: login,
+      broadcastId: broadcastId,
+      startTimestamps: timestamps,
+    );
   }
 
   Future<PlaybackAccessToken> _fetchToken() async {

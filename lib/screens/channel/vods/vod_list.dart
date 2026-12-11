@@ -7,6 +7,7 @@ import 'package:frosty/models/video.dart';
 import 'package:frosty/screens/channel/vods/stores/vod_list_store.dart';
 import 'package:frosty/screens/channel/vods/vod_player.dart';
 import 'package:frosty/utils/context_extensions.dart';
+import 'package:frosty/utils/vod_discovery.dart';
 import 'package:frosty/widgets/alert_message.dart';
 import 'package:frosty/widgets/frosty_app_bar.dart';
 import 'package:frosty/widgets/frosty_cached_network_image.dart';
@@ -20,7 +21,16 @@ class VodList extends StatefulWidget {
   final String userId;
   final String displayName;
 
-  const VodList({super.key, required this.userId, required this.displayName});
+  /// The channel's login (lowercase); keys the vodvod index that surfaces
+  /// hidden and sub-only past broadcasts.
+  final String login;
+
+  const VodList({
+    super.key,
+    required this.userId,
+    required this.displayName,
+    required this.login,
+  });
 
   @override
   State<VodList> createState() => _VodListState();
@@ -29,7 +39,10 @@ class VodList extends StatefulWidget {
 class _VodListState extends State<VodList> {
   late final _store = VodListStore(
     twitchApi: context.twitchApi,
+    vodVodApi: context.vodVodApi,
     userId: widget.userId,
+    login: widget.login,
+    userName: widget.displayName,
   );
 
   @override
@@ -187,18 +200,37 @@ class VodCard extends StatelessWidget {
                 child: Text(formatLength(video.length), style: badgeStyle),
               ),
             ),
-            if (video.isPrivate)
+            if (video.isPrivate || isHiddenVideo(video))
               Positioned(
                 left: 3,
                 top: 3,
                 child: Container(
                   padding: const EdgeInsets.all(3),
                   decoration: badgeDecoration,
-                  child: const Icon(
-                    Icons.lock_rounded,
-                    size: 12,
-                    color: Colors.white,
-                    semanticLabel: 'Restricted',
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (video.isPrivate)
+                        const Icon(
+                          Icons.lock_rounded,
+                          size: 12,
+                          color: Colors.white,
+                          semanticLabel: 'Restricted',
+                        ),
+                      if (isHiddenVideo(video))
+                        const Padding(
+                          padding: EdgeInsets.only(
+                            left: 2,
+                            right: 1,
+                          ),
+                          child: Icon(
+                            Icons.visibility_off_rounded,
+                            size: 12,
+                            color: Colors.white,
+                            semanticLabel: 'Hidden',
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ),

@@ -4,6 +4,7 @@ import 'package:frosty/apis/ffz_api.dart';
 import 'package:frosty/apis/seventv_api.dart';
 import 'package:frosty/apis/twitch_api.dart';
 import 'package:frosty/apis/twitch_gql_api.dart';
+import 'package:frosty/apis/vodvod_api.dart';
 import 'package:frosty/screens/settings/stores/auth_store.dart';
 import 'package:frosty/screens/settings/stores/settings_store.dart';
 import 'package:frosty/stores/global_assets_store.dart';
@@ -89,6 +90,9 @@ extension ContextExtensions on BuildContext {
 
   /// Gets SevenTVApi from provider
   SevenTVApi get sevenTVApi => read<SevenTVApi>();
+
+  /// Gets VodVodApi from provider
+  VodVodApi get vodVodApi => read<VodVodApi>();
 
   /// Gets GlobalAssetsStore from provider
   GlobalAssetsStore get globalAssetsStore => read<GlobalAssetsStore>();

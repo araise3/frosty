@@ -342,6 +342,7 @@ class _ChatDetailsState extends State<ChatDetails> {
                 settings: const RouteSettings(name: VodList.routeName),
                 builder: (context) => VodList(
                   userId: widget.chatStore.channelId,
+                  login: widget.chatStore.channelName,
                   displayName: widget.chatStore.displayName,
                 ),
               ),
