@@ -15,16 +15,23 @@ import 'package:native_device_orientation/native_device_orientation.dart';
 /// picture-in-picture, AirPlay and rotate at the bottom.
 ///
 /// Shows the error, with a retry, in place of the playback controls.
+///
+/// For Stream Rewind ([onGoLive] set) the time shows how far behind live
+/// the viewer is, next to a LIVE button that returns to the live stream.
 class VodOverlay extends StatelessWidget {
   final VodPlayerStore store;
 
   /// Opens the quality menu.
   final VoidCallback onQualityPressed;
 
+  /// Returns to the live stream (Stream Rewind).
+  final VoidCallback? onGoLive;
+
   const VodOverlay({
     super.key,
     required this.store,
     required this.onQualityPressed,
+    this.onGoLive,
   });
 
   // Same as the live overlay's.
@@ -79,7 +86,11 @@ class VodOverlay extends StatelessWidget {
             ),
             if (error != null)
               Center(
-                child: _ErrorMessage(store: store, message: error),
+                child: _ErrorMessage(
+                  store: store,
+                  message: error,
+                  onGoLive: onGoLive,
+                ),
               )
             else ...[
               if (!store.loading)
@@ -88,7 +99,11 @@ class VodOverlay extends StatelessWidget {
                 ),
               Align(
                 alignment: Alignment.bottomCenter,
-                child: _BottomBar(store: store, color: color),
+                child: _BottomBar(
+                  store: store,
+                  color: color,
+                  onGoLive: onGoLive,
+                ),
               ),
             ],
           ],
@@ -235,8 +250,9 @@ class _CenterControls extends StatelessWidget {
 class _BottomBar extends StatelessWidget {
   final VodPlayerStore store;
   final Color color;
+  final VoidCallback? onGoLive;
 
-  const _BottomBar({required this.store, required this.color});
+  const _BottomBar({required this.store, required this.color, this.onGoLive});
 
   @override
   Widget build(BuildContext context) {
@@ -261,7 +277,11 @@ class _BottomBar extends StatelessWidget {
               Row(
                 children: [
                   Text(
-                    hasLength
+                    onGoLive != null
+                        ? VodPlayerStoreBase.formatBehindLive(
+                            duration - position,
+                          )
+                        : hasLength
                         ? '${format(position)} / ${format(duration)}'
                         : format(position),
                     style: TextStyle(
@@ -272,6 +292,8 @@ class _BottomBar extends StatelessWidget {
                     ),
                   ),
                   const Spacer(),
+                  if (onGoLive case final goLive?)
+                    _LiveButton(color: color, onPressed: goLive),
                   if (Platform.isIOS && store.airPlayAvailable)
                     IconButton(
                       tooltip: 'AirPlay',
@@ -360,8 +382,13 @@ class _BottomBar extends StatelessWidget {
 class _ErrorMessage extends StatelessWidget {
   final VodPlayerStore store;
   final String message;
+  final VoidCallback? onGoLive;
 
-  const _ErrorMessage({required this.store, required this.message});
+  const _ErrorMessage({
+    required this.store,
+    required this.message,
+    this.onGoLive,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -387,8 +414,60 @@ class _ErrorMessage extends StatelessWidget {
             ),
             textAlign: TextAlign.center,
           ),
-          TextButton(onPressed: store.load, child: const Text('Try again')),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextButton(
+                onPressed: store.load,
+                child: const Text('Try again'),
+              ),
+              if (onGoLive case final goLive?)
+                TextButton(
+                  onPressed: goLive,
+                  child: const Text('Back to live'),
+                ),
+            ],
+          ),
         ],
+      ),
+    );
+  }
+}
+
+/// Returns from a rewind to the live stream: a red dot and LIVE, like the
+/// live overlay's indicator, as a button.
+class _LiveButton extends StatelessWidget {
+  final Color color;
+  final VoidCallback onPressed;
+
+  const _LiveButton({required this.color, required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: 'Back to live',
+      child: TextButton.icon(
+        onPressed: onPressed,
+        style: TextButton.styleFrom(
+          foregroundColor: color,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+        ),
+        icon: Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(
+            color: Colors.red.withValues(alpha: 0.85),
+            shape: BoxShape.circle,
+          ),
+        ),
+        label: Text(
+          'LIVE',
+          style: TextStyle(
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.5,
+            shadows: kOverlayShadow,
+          ),
+        ),
       ),
     );
   }

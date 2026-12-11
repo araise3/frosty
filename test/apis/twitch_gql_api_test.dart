@@ -196,4 +196,48 @@ void main() {
       expect(url, isNull);
     });
   });
+
+  group('getLiveBroadcast', () {
+    Map<String, dynamic> body(String login) => {
+      'query':
+          r'query($login: String!) { user(login: $login) { stream { id createdAt } } }',
+      'variables': {'login': login},
+    };
+
+    test('returns the live broadcast', () async {
+      dioAdapter.onPost(
+        'https://gql.twitch.tv/gql',
+        (server) => server.reply(200, {
+          'data': {
+            'user': {
+              'stream': {
+                'id': '321853908448',
+                'createdAt': '2026-12-11T14:55:50Z',
+              },
+            },
+          },
+        }),
+        data: body('kaicenat'),
+      );
+
+      final broadcast = await api.getLiveBroadcast(login: 'kaicenat');
+
+      expect(broadcast?.id, '321853908448');
+      expect(broadcast?.startedAt, DateTime.utc(2026, 12, 11, 14, 55, 50));
+    });
+
+    test('returns null when the channel is offline', () async {
+      dioAdapter.onPost(
+        'https://gql.twitch.tv/gql',
+        (server) => server.reply(200, {
+          'data': {
+            'user': {'stream': null},
+          },
+        }),
+        data: body('offline_channel'),
+      );
+
+      expect(await api.getLiveBroadcast(login: 'offline_channel'), isNull);
+    });
+  });
 }

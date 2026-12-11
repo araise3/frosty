@@ -251,4 +251,27 @@ void main() {
       expect(await store.resolveCdnUrl(), isNull);
     });
   });
+
+  group('VodPlayerStoreBase.formatBehindLive', () {
+    test('shows how far behind live the viewer is', () {
+      expect(
+        VodPlayerStoreBase.formatBehindLive(const Duration(seconds: 42)),
+        '-0:42',
+      );
+      expect(
+        VodPlayerStoreBase.formatBehindLive(
+          const Duration(hours: 1, minutes: 2, seconds: 3),
+        ),
+        '-1:02:03',
+      );
+    });
+
+    test('says caught up within a few seconds of the live point', () {
+      expect(VodPlayerStoreBase.formatBehindLive(Duration.zero), 'Caught up');
+      expect(
+        VodPlayerStoreBase.formatBehindLive(const Duration(seconds: 3)),
+        'Caught up',
+      );
+    });
+  });
 }

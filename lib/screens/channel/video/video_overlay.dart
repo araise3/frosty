@@ -28,11 +28,16 @@ class VideoOverlay extends StatelessWidget {
   final ChatStore chatStore;
   final SettingsStore settingsStore;
 
+  /// Fork: Stream Rewind. Goes back in the stream; null hides the button
+  /// (no recording to rewind into).
+  final VoidCallback? onRewind;
+
   const VideoOverlay({
     super.key,
     required this.videoStore,
     required this.chatStore,
     required this.settingsStore,
+    this.onRewind,
   });
 
   static BoxDecoration _overlayGradient({required bool fromTop}) =>
@@ -483,6 +488,20 @@ class VideoOverlay extends StatelessWidget {
                           ),
                         ),
                       ),
+                      // Fork: Stream Rewind.
+                      if (onRewind case final rewind?)
+                        Tooltip(
+                          message: 'Rewind 30 seconds',
+                          preferBelow: false,
+                          child: IconButton(
+                            icon: Icon(
+                              Icons.replay_30_rounded,
+                              color: surfaceColor,
+                              shadows: kOverlayShadow,
+                            ),
+                            onPressed: rewind,
+                          ),
+                        ),
                       Builder(
                         builder: (_) {
                           // On iOS, show toggle behavior. On Android, always show enter PiP.

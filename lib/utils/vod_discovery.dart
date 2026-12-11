@@ -75,6 +75,25 @@ List<int> cdnProbeTimestamps({
   return [for (var delta = 4; delta <= 8; delta++) base - delta];
 }
 
+/// The start timestamps to probe for the recording of a broadcast that's
+/// live right now, in order.
+///
+/// For a live stream the CDN path uses the same second as GQL's
+/// `stream.createdAt` (measured on several channels), so that comes first;
+/// a few seconds either side cover clock rounding.
+List<int> liveCdnProbeTimestamps(DateTime startedAt) {
+  final base = startedAt.toUtc().millisecondsSinceEpoch ~/ 1000;
+  return [base, for (var delta = 1; delta <= 4; delta++) ...[base - delta, base + delta]];
+}
+
+/// The start timestamp in a CDN playlist URL built by [vodCdnPath] (its
+/// last `_`-separated part), or null when [url] isn't shaped like one.
+int? startTsOfCdnUrl(String url) {
+  final segments = Uri.tryParse(url)?.pathSegments;
+  if (segments == null || segments.isEmpty) return null;
+  return int.tryParse(segments.first.split('_').last);
+}
+
 /// Formats [duration] the way Helix does (`3h8m33s`, `45m2s`, `12s`).
 String formatHelixDuration(Duration duration) {
   final hours = duration.inHours;

@@ -6,6 +6,8 @@ import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:frosty/screens/channel/chat/stores/chat_store.dart';
 import 'package:frosty/screens/channel/chat/stores/chat_tabs_store.dart';
 import 'package:frosty/screens/channel/chat/widgets/chat_tabs.dart';
+import 'package:frosty/screens/channel/rewind/rewind_layer.dart';
+import 'package:frosty/screens/channel/rewind/rewind_store.dart';
 import 'package:frosty/screens/channel/video/native_video.dart';
 import 'package:frosty/screens/channel/video/native_video_store.dart';
 import 'package:frosty/screens/channel/video/stream_info_bar.dart';
@@ -95,6 +97,17 @@ class _VideoChatState extends State<VideoChat>
               authStore: context.authStore,
               settingsStore: context.settingsStore,
             );
+
+  // Fork: Stream Rewind (iOS native player only).
+  late final RewindStore? _rewindStore = switch (_videoStore) {
+    final NativeVideoStore liveStore when Platform.isIOS => RewindStore(
+      liveStore: liveStore,
+      twitchGqlApi: context.twitchGqlApi,
+      authStore: context.authStore,
+      settingsStore: context.settingsStore,
+    ),
+    _ => null,
+  };
 
   @override
   void initState() {
@@ -347,6 +360,10 @@ class _VideoChatState extends State<VideoChat>
             videoStore: _videoStore,
             chatStore: _chatStore,
             settingsStore: settingsStore,
+            // Fork: Stream Rewind.
+            onRewind: _rewindStore?.available ?? false
+                ? _rewindStore?.rewind
+                : null,
           );
 
           if (_videoStore.paused ||
@@ -413,6 +430,9 @@ class _VideoChatState extends State<VideoChat>
               ? overlay
               : const SizedBox.shrink(),
         ),
+        // Fork: Stream Rewind covers the live player while rewound.
+        if (_rewindStore case final rewindStore?)
+          Positioned.fill(child: RewindLayer(store: rewindStore)),
       ],
     );
 
@@ -796,6 +816,8 @@ class _VideoChatState extends State<VideoChat>
 
     _chatTabsStore.dispose();
 
+    // Fork: Stream Rewind.
+    _rewindStore?.dispose();
     _videoStore.dispose();
 
     _animationController.dispose();

@@ -127,4 +127,41 @@ void main() {
       );
     });
   });
+
+  group('liveCdnProbeTimestamps', () {
+    test("tries GQL's start second first, then a few either side", () {
+      // Measured: kaicenat's 2026-12-11 broadcast, createdAt 14:55:50Z,
+      // was served at exactly that second.
+      final timestamps = liveCdnProbeTimestamps(
+        DateTime.parse('2026-12-11T14:55:50Z'),
+      );
+
+      expect(timestamps.first, 1797000950);
+      expect(timestamps, hasLength(9));
+      expect(timestamps.toSet(), {
+        for (var delta = -4; delta <= 4; delta++) 1797000950 + delta,
+      });
+    });
+  });
+
+  group('startTsOfCdnUrl', () {
+    test('reads the start second back out of a playlist URL', () {
+      final path = vodCdnPath(
+        login: 'some_user_name',
+        broadcastId: '321853908448',
+        startTs: 1797000950,
+      );
+      final url = vodCdnPlaylistUrl(
+        host: 'd2vi6trrdongqn.cloudfront.net',
+        path: path,
+      );
+
+      expect(startTsOfCdnUrl(url), 1797000950);
+    });
+
+    test('is null for a URL of another shape', () {
+      expect(startTsOfCdnUrl('https://example.com/'), isNull);
+      expect(startTsOfCdnUrl('https://example.com/abc/index.m3u8'), isNull);
+    });
+  });
 }

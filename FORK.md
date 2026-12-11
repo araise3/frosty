@@ -22,6 +22,7 @@ Android and the WebView player behave like upstream.
 | Firebase analytics/crash reporting off | — | `lib/main.dart`, `ios/Runner/Info.plist` |
 | Own bundle ID `com.frostyfork.frosty` | — | `ios/Runner.xcodeproj/project.pbxproj` |
 | Videos (VODs): list incl. hidden ones, playback, resume, quality menu | Chat menu → Videos; Past broadcasts on an offline channel | `lib/screens/channel/vods/`, `lib/apis/vodvod_api.dart`, `lib/utils/vod_discovery.dart` |
+| Stream Rewind: go back in a live stream, chat stays live (iOS) | ⟲30 button in the live player | `lib/screens/channel/rewind/`, DVR mode in [araise3/flutter-native-video-player](https://github.com/araise3/flutter-native-video-player) |
 
 ## Ad blocking
 
@@ -199,6 +200,39 @@ either player setting: videos always play in the native player.
 - **Ads**: none, and no proxy needed. Twitch doesn't build ads into VOD
   playlists (checked on a public VOD, December 2026); the website's player
   requests them separately, which is what uBlock blocks in a browser.
+
+## Stream Rewind
+
+iOS with the native player only. Go back in a live stream while chat stays
+live.
+
+- **Where**: the ⟲30 button in the live player's bottom bar. It shows once
+  Frosty has found the broadcast's recording; channels that don't save
+  past broadcasts have none, so no button.
+- **How**: Twitch writes a live broadcast's recording to its VOD CDN as
+  the stream runs: an HLS EVENT playlist that grows every ~10 s, about
+  8 s behind live, and covers the whole broadcast so far (checked on four
+  live channels, December 2026). Its path is built like a hidden VOD's
+  (see Videos above), from the broadcast ID and start second that GQL's
+  `user.stream { id createdAt }` gives (Helix's stream object has no
+  broadcast ID). The CDN path uses exactly GQL's start second; a few
+  seconds either side are probed too. A miss is retried once after two
+  minutes, in case the broadcast just started.
+- **Playback**: rewinding pauses the live player and covers it with the
+  recording, played by the VOD player (`VodPlayerStore` with
+  `liveRecordingUrl`, shown by `VodPlayerView`) under the VOD controls.
+  The time shows how far behind live you are; **LIVE** drops the
+  recording and reloads the live stream at the live edge. No ads: the
+  recording has none.
+- **Player**: AVPlayer treats a growing playlist as live, so the
+  plugin fork's DVR mode (`setDvrPlayback`) makes it report position and
+  the growing length, and keeps it from jumping to the live edge after a
+  stall, backgrounding or a call. Android's player has no DVR mode, so
+  Stream Rewind is iOS-only.
+- **Code**: `lib/screens/channel/rewind/` (`RewindStore`, `RewindLayer`),
+  `getLiveBroadcast` in `lib/apis/twitch_gql_api.dart`,
+  `liveCdnProbeTimestamps` in `lib/utils/vod_discovery.dart`, and small
+  `Fork:` edits in `channel.dart` and `video_overlay.dart`.
 
 ## Building locally
 

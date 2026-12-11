@@ -1,16 +1,13 @@
-import 'package:better_native_video_player/better_native_video_player.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:frosty/models/video.dart';
-import 'package:frosty/screens/channel/video/quality_menu.dart';
 import 'package:frosty/screens/channel/vods/stores/vod_player_store.dart';
 import 'package:frosty/screens/channel/vods/vod_list.dart';
-import 'package:frosty/screens/channel/vods/vod_overlay.dart';
+import 'package:frosty/screens/channel/vods/vod_player_view.dart';
 import 'package:frosty/utils/context_extensions.dart';
 import 'package:intl/intl.dart';
 
-/// Plays a VOD under Frosty's own controls ([VodOverlay]), like the live
+/// Plays a VOD under Frosty's own controls ([VodPlayerView]), like the live
 /// player: tap to show them, seek bar, 10-second skips, quality,
 /// picture-in-picture and AirPlay on iOS, and rotate.
 class VodPlayer extends StatefulWidget {
@@ -40,14 +37,6 @@ class _VodPlayerState extends State<VodPlayer> {
     startAt: widget.startAt,
   );
 
-  void _showQualityMenu() => showQualityMenu(
-    context: context,
-    qualities: () => _store.availableQualities,
-    selected: () => _store.quality,
-    restricted: () => _store.restrictedQualities,
-    onSelected: _store.setQuality,
-  );
-
   @override
   void dispose() {
     _store.dispose();
@@ -61,68 +50,7 @@ class _VodPlayerState extends State<VodPlayer> {
     final video = widget.video;
     final createdAt = DateTime.tryParse(video.createdAt)?.toLocal();
 
-    final player = ColoredBox(
-      key: _playerKey,
-      color: Colors.black,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Observer(
-            builder: (_) {
-              final controller = _store.controller;
-              if (controller == null) return const SizedBox.shrink();
-              return NativeVideoPlayer(
-                key: ObjectKey(controller),
-                controller: controller,
-              );
-            },
-          ),
-          Observer(
-            builder: (_) {
-              if (_store.error != null) {
-                // Covers whatever the failed player left on screen; the
-                // overlay shows the message.
-                return const ColoredBox(color: Colors.black);
-              }
-              if (!_store.loading) return const SizedBox.shrink();
-              return const IgnorePointer(
-                child: Center(
-                  child: CircularProgressIndicator(
-                    color: Colors.white38,
-                    strokeWidth: 2,
-                  ),
-                ),
-              );
-            },
-          ),
-          GestureDetector(
-            onTap: _store.handleTap,
-            child: Observer(
-              builder: (_) {
-                final visible = _store.overlayVisible;
-                return AnimatedOpacity(
-                  opacity: visible ? 1.0 : 0.0,
-                  curve: Curves.ease,
-                  duration: const Duration(milliseconds: 200),
-                  // Transparent but hit-testable, so a tap on the hidden
-                  // overlay still reaches the GestureDetector.
-                  child: ColoredBox(
-                    color: Colors.transparent,
-                    child: IgnorePointer(
-                      ignoring: !visible,
-                      child: VodOverlay(
-                        store: _store,
-                        onQualityPressed: _showQualityMenu,
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-        ],
-      ),
-    );
+    final player = VodPlayerView(key: _playerKey, store: _store);
 
     if (context.isLandscape) {
       return Scaffold(

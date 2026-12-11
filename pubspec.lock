@@ -102,7 +102,7 @@ packages:
     description:
       path: "."
       ref: frosty-patches
-      resolved-ref: "3f90a5990735cfd308318732a60cca723f5b00c4"
+      resolved-ref: "17d3362e5d0b41658d5593bed58268a8ec7ec9b8"
       url: "https://github.com/araise3/flutter-native-video-player.git"
     source: git
     version: "0.4.11"

@@ -52,6 +52,15 @@ abstract class VodPlayerStoreBase with Store {
   /// Start here instead of the saved position (e.g. from a `?t=` link).
   final Duration? startAt;
 
+  /// Set for Stream Rewind: the CDN playlist of the broadcast that's live
+  /// right now, which keeps growing while it records. It plays in the
+  /// player's DVR mode (the length grows with it) and no resume position
+  /// is kept.
+  final String? liveRecordingUrl;
+
+  /// Whether this plays a broadcast that's still live ([liveRecordingUrl]).
+  bool get isLiveRecording => liveRecordingUrl != null;
+
   @readonly
   NativeVideoPlayerController? _controller;
 
@@ -131,6 +140,7 @@ abstract class VodPlayerStoreBase with Store {
     required this.authStore,
     required this.settingsStore,
     this.startAt,
+    this.liveRecordingUrl,
   }) {
     _controller = NativeVideoPlayerController(
       id: _nextId++,
@@ -186,6 +196,14 @@ abstract class VodPlayerStoreBase with Store {
     return '${t.inMinutes}:$seconds';
   }
 
+  /// How far [behind] the newest recorded point a Stream Rewind viewer is,
+  /// as `-m:ss` (`-h:mm:ss` past an hour), or `Caught up` within a few
+  /// seconds of it.
+  static String formatBehindLive(Duration behind) {
+    if (behind <= const Duration(seconds: 3)) return 'Caught up';
+    return '-${formatPlaybackTime(behind, total: behind)}';
+  }
+
   /// [target] kept within the video: never before the start, and never
   /// past the end once the [duration] is known.
   static Duration clampSeek(Duration target, Duration duration) {
@@ -212,7 +230,8 @@ abstract class VodPlayerStoreBase with Store {
       final atEnd =
           _duration.value > Duration.zero &&
           _position.value >= _duration.value - const Duration(seconds: 1);
-      if (atEnd) seekTo(Duration.zero);
+      // A live recording's end is the live point, not something to restart.
+      if (atEnd && !isLiveRecording) seekTo(Duration.zero);
       runInAction(() => _paused.value = false);
       unawaited(controller.play());
     } else {
@@ -320,7 +339,13 @@ abstract class VodPlayerStoreBase with Store {
       // the only source for hidden and sub-only VODs. It's a single
       // quality (Source); anything the CDN can't serve falls back to the
       // Usher token below.
-      final cdnUrl = await resolveCdnUrl();
+      final liveUrl = liveRecordingUrl;
+      if (liveUrl != null && Platform.isIOS) {
+        // Report position and the growing length, and never snap to the
+        // live edge: the viewer is here to watch behind live.
+        await controller.setDvrPlayback(true);
+      }
+      final cdnUrl = liveUrl ?? await resolveCdnUrl();
       if (_disposed) return;
       if (cdnUrl != null) {
         diag('player', 'loading VOD ${video.id} from CDN');
@@ -479,6 +504,7 @@ abstract class VodPlayerStoreBase with Store {
 
   Future<Duration?> _resumeTarget() async {
     if (startAt != null) return startAt;
+    if (isLiveRecording) return null;
     try {
       final prefs = await SharedPreferences.getInstance();
       final seconds = prefs.getInt(positionKey(video.id));
@@ -558,6 +584,7 @@ abstract class VodPlayerStoreBase with Store {
   }
 
   Future<void> _savePosition() async {
+    if (isLiveRecording) return;
     final position = _lastPosition;
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -574,6 +601,7 @@ abstract class VodPlayerStoreBase with Store {
 
   Future<void> _clearPosition() async {
     _lastPosition = Duration.zero;
+    if (isLiveRecording) return;
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(positionKey(video.id));

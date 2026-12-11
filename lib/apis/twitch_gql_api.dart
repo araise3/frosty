@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:frosty/apis/base_api_client.dart';
 import 'package:frosty/constants.dart';
+import 'package:frosty/models/live_broadcast.dart';
 import 'package:frosty/models/playback_access_token.dart';
 import 'package:frosty/utils/vod_discovery.dart';
 
@@ -201,6 +202,27 @@ class TwitchGqlApi extends BaseApiClient {
       }
     }
     return null;
+  }
+
+  /// The broadcast live on channel [login] right now, or null when the
+  /// channel is offline. Public data: no token needed.
+  ///
+  /// Helix's stream object doesn't carry the broadcast ID the CDN path is
+  /// built from, so Stream Rewind asks GQL.
+  Future<LiveBroadcast?> getLiveBroadcast({required String login}) async {
+    final response = await post<JsonMap>(
+      '/gql',
+      data: {
+        'query':
+            r'query($login: String!) { user(login: $login) { stream { id createdAt } } }',
+        'variables': {'login': login},
+      },
+      headers: {
+        'Client-ID': twitchGqlClientId,
+        'User-Agent': playbackUserAgent,
+      },
+    );
+    return LiveBroadcast.fromGqlResponse(response);
   }
 
   /// Returns the playlist URL when [host] serves [path], null otherwise.
