@@ -22,7 +22,7 @@ Android and the WebView player behave like upstream.
 | Firebase analytics/crash reporting off | — | `lib/main.dart`, `ios/Runner/Info.plist` |
 | Own bundle ID `com.frostyfork.frosty` | — | `ios/Runner.xcodeproj/project.pbxproj` |
 | Videos (VODs): list incl. hidden ones, playback, resume, quality menu | Chat menu → Videos; Past broadcasts on an offline channel | `lib/screens/channel/vods/`, `lib/apis/vodvod_api.dart`, `lib/utils/vod_discovery.dart` |
-| Stream Rewind: go back in a live stream, chat stays live (iOS) | ⟲30 button in the live player | `lib/screens/channel/rewind/`, DVR mode in [araise3/flutter-native-video-player](https://github.com/araise3/flutter-native-video-player) |
+| Stream Rewind: go back in a live stream, chat stays live (iOS) | Timeline bar and ⟲30 button in the live player | `lib/screens/channel/rewind/`, DVR mode in [araise3/flutter-native-video-player](https://github.com/araise3/flutter-native-video-player) |
 
 ## Ad blocking
 
@@ -206,9 +206,15 @@ either player setting: videos always play in the native player.
 iOS with the native player only. Go back in a live stream while chat stays
 live.
 
-- **Where**: the ⟲30 button in the live player's bottom bar. It shows once
-  Frosty has found the broadcast's recording; channels that don't save
-  past broadcasts have none, so no button.
+- **Where**: in the live player's overlay, once Frosty has found the
+  broadcast's recording (channels that don't save past broadcasts have
+  none, so neither shows):
+  - a **timeline bar** under the bottom row, from the start of the
+    broadcast to now with the thumb at the live end. Drag it (the overlay
+    stays up meanwhile; the label shows how far back) and let go to rewind
+    to that point; within 10 s of the live end it stays live
+    (`live_timeline_bar.dart`);
+  - the **⟲30** button, 30 s back from what you're watching.
 - **How**: Twitch writes a live broadcast's recording to its VOD CDN as
   the stream runs: an HLS EVENT playlist that grows every ~10 s, about
   8 s behind live, and covers the whole broadcast so far (checked on four

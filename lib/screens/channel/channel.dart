@@ -6,6 +6,7 @@ import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:frosty/screens/channel/chat/stores/chat_store.dart';
 import 'package:frosty/screens/channel/chat/stores/chat_tabs_store.dart';
 import 'package:frosty/screens/channel/chat/widgets/chat_tabs.dart';
+import 'package:frosty/screens/channel/rewind/live_timeline_bar.dart';
 import 'package:frosty/screens/channel/rewind/rewind_store.dart';
 import 'package:frosty/screens/channel/rewind/rewind_widgets.dart';
 import 'package:frosty/screens/channel/video/native_video.dart';
@@ -393,6 +394,11 @@ class _VideoChatState extends State<VideoChat>
             onRewind: _rewindStore?.available ?? false
                 ? _rewindStore?.rewind
                 : null,
+            timeline: switch (_rewindStore) {
+              final rewindStore? when rewindStore.available =>
+                LiveTimelineBar(store: rewindStore),
+              _ => null,
+            },
           );
 
           if (_videoStore.paused ||

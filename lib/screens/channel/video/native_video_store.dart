@@ -1085,6 +1085,14 @@ abstract class NativeVideoStoreBase
     });
   }
 
+  /// Fork: Stream Rewind's timeline keeps the overlay up while it's
+  /// dragged ([pinned]), then lets it hide after the usual delay.
+  void pinOverlay({required bool pinned}) {
+    _overlayTimer?.cancel();
+    runInAction(() => _overlayVisible = true);
+    if (!pinned) _scheduleOverlayHide();
+  }
+
   @override
   @action
   void handleVideoTap() {

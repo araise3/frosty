@@ -32,12 +32,16 @@ class VideoOverlay extends StatelessWidget {
   /// (no recording to rewind into).
   final VoidCallback? onRewind;
 
+  /// Fork: Stream Rewind's timeline bar, under the bottom row.
+  final Widget? timeline;
+
   const VideoOverlay({
     super.key,
     required this.videoStore,
     required this.chatStore,
     required this.settingsStore,
     this.onRewind,
+    this.timeline,
   });
 
   static BoxDecoration _overlayGradient({required bool fromTop}) =>
@@ -312,7 +316,8 @@ class VideoOverlay extends StatelessWidget {
               bottom: 0,
               left: 0,
               right: 0,
-              height: 80, // Covers bottom area around controls
+              // Fork: taller under Stream Rewind's timeline bar.
+              height: timeline == null ? 80 : 110, // Covers bottom area around controls
               child: Container(decoration: bottomGradient),
             ),
             // Content
@@ -379,7 +384,11 @@ class VideoOverlay extends StatelessWidget {
                   ),
                 Align(
                   alignment: Alignment.bottomLeft,
-                  child: Row(
+                  // Fork: Column for Stream Rewind's timeline bar.
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                  Row(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Expanded(
@@ -531,6 +540,9 @@ class VideoOverlay extends StatelessWidget {
                       // Flutter doesn't allow programmatic rotation on iPad unless multitasking is disabled.
                       if (!isIPad()) rotateButton,
                       if (context.isLandscape) fullScreenButton,
+                    ],
+                  ),
+                  ?timeline,
                     ],
                   ),
                 ),

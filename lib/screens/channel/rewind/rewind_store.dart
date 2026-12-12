@@ -126,10 +126,48 @@ class RewindStore {
     return target.isNegative ? Duration.zero : target;
   }
 
+  /// The timeline bar's live end is this close: a release within it stays
+  /// live instead of rewinding a few seconds.
+  static const timelineLiveMargin = Duration(seconds: 10);
+
+  /// How far behind live a release of the timeline bar at [picked] (a
+  /// position in the broadcast) is, with the live end at [elapsed]; null
+  /// when it's at the live end (see [timelineLiveMargin]).
+  static Duration? timelineBehind({
+    required Duration elapsed,
+    required Duration picked,
+  }) {
+    final behind = elapsed - picked;
+    return behind < timelineLiveMargin ? null : behind;
+  }
+
+  /// How long the broadcast has run, by the clock: the live end of the
+  /// timeline bar. Zero before the recording is found.
+  Duration get elapsed {
+    final recording = _recording.value;
+    if (recording == null) return Duration.zero;
+    final elapsed = now().toUtc().difference(recording.startedAt);
+    return elapsed.isNegative ? Duration.zero : elapsed;
+  }
+
   /// Switches from the live stream to its recording, [behind] what the
   /// viewer sees now. The live stream keeps playing until the recording is
   /// ready at that point, then pauses as the recording takes its place.
   void rewind([Duration behind = step]) {
+    final recording = _recording.value;
+    if (recording == null) return;
+    rewindTo(
+      rewindTarget(
+        startTs: recording.startTs,
+        now: now(),
+        // What the viewer sees is the live delay behind real time already.
+        behind: behind + parseLatency(liveStore.latency),
+      ),
+    );
+  }
+
+  /// Like [rewind], but to [position] in the broadcast (the timeline bar).
+  void rewindTo(Duration position) {
     final recording = _recording.value;
     if (_disposed || recording == null || rewinding) return;
 
@@ -152,18 +190,13 @@ class RewindStore {
       startTs: recording.startTs,
     );
 
-    diag('player', 'rewind ${behind.inSeconds}s');
+    diag('player', 'rewind to ${position.inSeconds}s');
     final player = VodPlayerStore(
       video: video,
       twitchGqlApi: twitchGqlApi,
       authStore: authStore,
       settingsStore: settingsStore,
-      // What the viewer sees is the live delay behind real time already.
-      startAt: rewindTarget(
-        startTs: recording.startTs,
-        now: current,
-        behind: behind + parseLatency(liveStore.latency),
-      ),
+      startAt: position.isNegative ? Duration.zero : position,
       liveRecordingUrl: recording.playlistUrl,
     );
     runInAction(() => _player.value = player);

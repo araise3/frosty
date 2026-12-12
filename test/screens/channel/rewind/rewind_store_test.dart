@@ -66,4 +66,36 @@ void main() {
       expect(RewindStore.parseLatency('n/a'), Duration.zero);
     });
   });
+
+  group('RewindStore.timelineBehind', () {
+    const elapsed = Duration(hours: 2);
+
+    test('rewinds as far back as the bar was let go', () {
+      expect(
+        RewindStore.timelineBehind(
+          elapsed: elapsed,
+          picked: const Duration(hours: 1, minutes: 30),
+        ),
+        const Duration(minutes: 30),
+      );
+      expect(
+        RewindStore.timelineBehind(elapsed: elapsed, picked: Duration.zero),
+        elapsed,
+      );
+    });
+
+    test('stays live when let go at the live end', () {
+      expect(
+        RewindStore.timelineBehind(elapsed: elapsed, picked: elapsed),
+        isNull,
+      );
+      expect(
+        RewindStore.timelineBehind(
+          elapsed: elapsed,
+          picked: elapsed - const Duration(seconds: 9),
+        ),
+        isNull,
+      );
+    });
+  });
 }
