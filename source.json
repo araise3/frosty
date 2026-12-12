@@ -15,6 +15,15 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "5.2.18",
+          "buildVersion": "18",
+          "date": "2026-12-12T02:04:35Z",
+          "localizedDescription": "Frosty 5.2.18 (upstream 5.2.0)\n\n• Live streams get a timeline bar: drag back to any point of the broadcast to rewind there, chat stays live",
+          "downloadURL": "https://github.com/araise3/frosty/releases/download/sidestore-18/Frosty.ipa",
+          "size": 15494228,
+          "minOSVersion": "15.0"
+        },
+        {
           "version": "5.2.17",
           "buildVersion": "17",
           "date": "2026-12-11T23:01:09Z",
@@ -93,15 +102,6 @@
           "localizedDescription": "Frosty 5.2.9 (upstream 5.2.0)\n\n• Quality switching is now instant: picking a quality loads it right away and keeps it locked; Auto still adapts to your connection.\n• New Low latency mode (Settings → Video): plays a few seconds closer to live, like Twitch's low latency mode. Toggling it reloads the playing stream.\n• New Diagnostics page (Settings → Diagnostics): logs ad proxy, quality switch, stall and latency events; copy it or grab frosty-diagnostics.log from Files or iTunes file sharing.\n• SideStore now offers updates: every build gets a higher version number.\n• Fixed the \"Unable to navigate to sidestore-…\" message after SideStore refreshes the app.",
           "downloadURL": "https://github.com/araise3/frosty/releases/download/sidestore-9/Frosty.ipa",
           "size": 15407707,
-          "minOSVersion": "15.0"
-        },
-        {
-          "version": "5.2.0",
-          "buildVersion": "8",
-          "date": "2026-12-05T17:39:13Z",
-          "localizedDescription": "Frosty 5.2.0, upstream v5.2.0 + ad proxy fork (f8a47d0).",
-          "downloadURL": "https://github.com/araise3/frosty/releases/download/sidestore-8/Frosty.ipa",
-          "size": 15407697,
           "minOSVersion": "15.0"
         }
       ],
